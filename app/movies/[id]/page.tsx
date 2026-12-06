@@ -2,10 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Navbar from "@/components/Navbar";
+import MovieAiInsights from "@/components/MovieAiInsights";
 import MovieReviews from "@/components/MovieReviews";
 import FavoriteButton from "@/components/FavoriteButton";
 import AddToListButton from "@/components/AddToListButton";
 import { tmdbFetch } from "@/lib/tmdb";
+import { getPosterUrl } from "@/lib/poster";
 
 type MovieDetails = {
   id: number;
@@ -111,10 +113,10 @@ export default async function MovieDetailsPage({
       <main className="min-h-screen bg-zinc-950 text-white">
         {/* Movie Hero */}
         <section className="relative overflow-hidden">
-          {movie.backdrop_path && (
+          {getPosterUrl(movie.backdrop_path, "original") && (
             <div className="absolute inset-0">
               <Image
-                src={`https://image.tmdb.org/t/p/original${movie.backdrop_path}`}
+                src={getPosterUrl(movie.backdrop_path, "original")!}
                 alt=""
                 fill
                 unoptimized
@@ -137,9 +139,9 @@ export default async function MovieDetailsPage({
             <div className="mt-10 grid gap-10 md:grid-cols-[280px_1fr]">
               {/* Poster */}
               <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-zinc-900">
-                {movie.poster_path ? (
+                {getPosterUrl(movie.poster_path, "w500") ? (
                   <Image
-                    src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`}
+                    src={getPosterUrl(movie.poster_path, "w500")!}
                     alt={movie.title}
                     fill
                     unoptimized
@@ -242,9 +244,9 @@ export default async function MovieDetailsPage({
                       className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
                     >
                       <div className="relative aspect-[2/3] bg-zinc-800">
-                        {person.profile_path ? (
+                        {getPosterUrl(person.profile_path, "w342") ? (
                           <Image
-                            src={`https://image.tmdb.org/t/p/w342${person.profile_path}`}
+                            src={getPosterUrl(person.profile_path, "w342")!}
                             alt={person.name}
                             fill
                             unoptimized
@@ -349,8 +351,19 @@ export default async function MovieDetailsPage({
           </div>
         </section>
 
-        {/* Reviews */}
+        {/* AI Insights + Reviews */}
         <section className="mx-auto max-w-7xl px-6 pb-20">
+          <MovieAiInsights
+            movieId={movie.id}
+            title={movie.title}
+            overview={movie.overview}
+            releaseDate={movie.release_date}
+            runtime={movie.runtime}
+            genres={movie.genres.map((g) => g.name)}
+            director={directors.map((d) => d.name).join(", ")}
+            cast={cast.map((c) => c.name)}
+          />
+
           <MovieReviews
             movieId={movie.id}
           />

@@ -46,6 +46,14 @@ export default async function Navbar() {
             Quiz
           </Link>
 
+          <Link
+            href="/concierge"
+            className="relative inline-flex items-center gap-1.5 rounded-full border border-[#80633a]/60 bg-[#15110e] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#e0bd70] transition hover:border-[#c5a15b] hover:bg-[#b9934f] hover:text-[#100d09]"
+          >
+            <span>✦</span>
+            AI Concierge
+          </Link>
+
           {session?.user && (
             <Link
               href="/profile"

@@ -1,29 +1,52 @@
+import { resolveTmdbFallback } from "@/lib/tmdbFallback";
+
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
 
-const TMDB_ACCESS_TOKEN = process.env.TMDB_ACCESS_TOKEN;
-
-if (!TMDB_ACCESS_TOKEN) {
-  throw new Error("TMDB_ACCESS_TOKEN is not configured");
-}
-
 export async function tmdbFetch<T>(endpoint: string): Promise<T> {
-  const response = await fetch(`${TMDB_BASE_URL}${endpoint}`, {
-    headers: {
-      Authorization: `Bearer ${TMDB_ACCESS_TOKEN}`,
-      accept: "application/json",
-    },
-    next: {
-      revalidate: 3600,
-    },
-  });
+  const token =
+    process.env.TMDB_ACCESS_TOKEN || process.env.TMDB_API_READ_ACCESS_TOKEN;
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-
-    throw new Error(
-      `TMDB API error: ${response.status} ${response.statusText} - ${errorBody}`
-    );
+  if (!token) {
+    const fallback = resolveTmdbFallback<T>(endpoint);
+    if (fallback) {
+      return fallback;
+    }
+    throw new Error("TMDB_ACCESS_TOKEN is not configured");
   }
 
-  return response.json();
+  try {
+    const response = await fetch(`${TMDB_BASE_URL}${endpoint}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        accept: "application/json",
+      },
+      signal: AbortSignal.timeout(5000),
+      next: {
+        revalidate: 3600,
+      },
+    });
+
+    if (!response.ok) {
+      const fallback = resolveTmdbFallback<T>(endpoint);
+      if (fallback) {
+        return fallback;
+      }
+
+      const errorBody = await response.text();
+      throw new Error(
+        `TMDB API error: ${response.status} ${response.statusText} - ${errorBody}`
+      );
+    }
+
+    return response.json();
+  } catch (error) {
+    const fallback = resolveTmdbFallback<T>(endpoint);
+    if (fallback) {
+      console.warn(
+        `TMDB unreachable (${error instanceof Error ? error.message : "network error"}), using local catalog fallback for ${endpoint}`
+      );
+      return fallback;
+    }
+    throw error;
+  }
 }

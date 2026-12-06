@@ -16,6 +16,13 @@ https://github.com/krishkumar1a/FilmoraX
 
 ## ✨ Features
 
+### ✦ Gemini AI Cinema Concierge & Director's Cut Trivia (`/concierge`)
+
+- **Mood-to-Movie Curation:** Describe any mood, watch scenario, era, or runtime constraint and get tailored Gemini 2.5 recommendations hydrated live with TMDB posters, ratings, and direct links
+- **Spoiler-Safe Film Analyst (`/movies/[id]`):** Per-film AI Verdict, Vibe DNA (Pacing, Emotional Tone, Visual Style, Complexity), FilmoraX community review consensus, and interactive Spoiler-Shield Q&A
+- **Director's Cut AI Trivia:** Generate custom 5-question trivia decks on any director, genre, or era with hints and behind-the-scenes facts
+- **Zero-Key Fallback:** Includes a curated local vault fallback + optional browser-stored Gemini key so visitors can try AI features even without server credentials
+
 ### 🎞️ Movie Discovery
 
 - Browse popular movies using the TMDB API
@@ -89,6 +96,7 @@ https://github.com/krishkumar1a/FilmoraX
 | Prisma ORM | Database access and schema management |
 | Auth.js | Authentication |
 | Google OAuth | User authentication |
+| Google Gemini API | AI Cinema Concierge, Film Analyst & Trivia |
 | TMDB API | Movie data |
 | Vercel | Deployment |
 | Git & GitHub | Version control |
@@ -162,6 +170,9 @@ FilmoraX uses Next.js API routes for backend functionality.
 
 | Endpoint | Purpose |
 |---|---|
+| `/api/ai/concierge` | Gemini mood-to-movie curation + TMDB poster hydration |
+| `/api/ai/movie-insights` | Spoiler-safe film analysis & community review synthesis |
+| `/api/ai/trivia` | Dynamic theme-based AI cinema trivia generation |
 | `/api/movies` | Fetch popular movies from TMDB |
 | `/api/movies/[id]/reviews` | Read and manage movie reviews |
 | `/api/favorites` | Manage user favorites |
@@ -258,13 +269,16 @@ Add:
 ```env
 DATABASE_URL="your_postgresql_connection_string"
 
-TMDB_API_READ_ACCESS_TOKEN="your_tmdb_read_access_token"
+TMDB_ACCESS_TOKEN="your_tmdb_read_access_token"
 
 GOOGLE_CLIENT_ID="your_google_client_id"
 
 GOOGLE_CLIENT_SECRET="your_google_client_secret"
 
 AUTH_SECRET="your_auth_secret"
+
+# Optional for live Gemini AI features (falls back cleanly if omitted)
+GEMINI_API_KEY="your_google_ai_studio_gemini_key"
 ```
 
 Use your own credentials for each service.
@@ -300,10 +314,11 @@ http://localhost:3000
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL database connection |
-| `TMDB_API_READ_ACCESS_TOKEN` | TMDB API authentication |
+| `TMDB_ACCESS_TOKEN` | TMDB API authentication |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `AUTH_SECRET` | Auth.js session secret |
+| `GEMINI_API_KEY` | Google Gemini AI key (optional — supports fallback & UI key) |
 
 > Never commit `.env` files or API credentials to GitHub.
 
@@ -354,4 +369,4 @@ https://linkedin.com/in/krishkumar1a
 
 ## 📄 License
 
-This project is currently intended as a personal/academic portfolio project.
+Licensed under the [MIT License](LICENSE).

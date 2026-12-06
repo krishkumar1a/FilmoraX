@@ -18,12 +18,23 @@ type MoviesResponse = {
   total_results: number;
 };
 
-async function getMovies(): Promise<MoviesResponse> {
-  const data = await tmdbFetch<MoviesResponse>(
-    "/movie/popular?language=en-US&page=1"
-  );
+export const dynamic = "force-dynamic";
 
-  return data;
+async function getMovies(): Promise<MoviesResponse> {
+  try {
+    const data = await tmdbFetch<MoviesResponse>(
+      "/movie/popular?language=en-US&page=1"
+    );
+
+    return data;
+  } catch {
+    return {
+      page: 1,
+      results: [],
+      total_pages: 1,
+      total_results: 0,
+    };
+  }
 }
 
 export default async function MoviesPage() {

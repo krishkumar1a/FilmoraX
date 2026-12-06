@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { getPosterUrl } from "@/lib/poster";
 
 type Movie = {
   id: number;
@@ -84,9 +85,9 @@ export default function MovieGenreFilter({
                   className="group overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 transition hover:-translate-y-1 hover:border-zinc-600"
                 >
                   <div className="relative aspect-[2/3] overflow-hidden bg-zinc-800">
-                    {movie.poster_path ? (
+                    {getPosterUrl(movie.poster_path, "w500") ? (
                       <Image
-                        src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`}
+                        src={getPosterUrl(movie.poster_path, "w500")!}
                         alt={movie.title}
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"

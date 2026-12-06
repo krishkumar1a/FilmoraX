@@ -3,6 +3,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import MovieSearch from "@/components/MovieSearch";
 import { tmdbFetch } from "@/lib/tmdb";
+import { getPosterUrl } from "@/lib/poster";
 
 type Movie = {
   id: number;
@@ -17,12 +18,18 @@ type MoviesResponse = {
   results: Movie[];
 };
 
-async function getMovies(): Promise<Movie[]> {
-  const data = await tmdbFetch<MoviesResponse>(
-    "/movie/popular?language=en-US&page=1"
-  );
+export const dynamic = "force-dynamic";
 
-  return data.results;
+async function getMovies(): Promise<Movie[]> {
+  try {
+    const data = await tmdbFetch<MoviesResponse>(
+      "/movie/popular?language=en-US&page=1"
+    );
+
+    return data.results;
+  } catch {
+    return [];
+  }
 }
 
 export default async function Home() {
@@ -127,6 +134,27 @@ export default async function Home() {
               </span>
 
               <span>Play</span>
+
+              <span className="text-[#b9934f]">
+                ◆
+              </span>
+
+              <Link
+                href="/concierge"
+                className="font-semibold text-[#e0bd70] transition hover:text-[#f5ead3]"
+              >
+                ✦ AI Concierge
+              </Link>
+            </div>
+
+            <div className="mt-7">
+              <Link
+                href="/concierge"
+                className="inline-flex items-center gap-2 border border-[#c5a15b]/70 bg-[#15110e] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.22em] text-[#e0bd70] transition hover:bg-[#b9934f] hover:text-[#100d09]"
+              >
+                <span>✦</span>
+                Ask Gemini Cinema Concierge
+              </Link>
             </div>
           </div>
 
@@ -183,9 +211,9 @@ export default async function Home() {
                 >
                   <div className="relative aspect-[2/3] overflow-hidden border border-[#3a2b20] bg-[#171310] shadow-2xl transition duration-500 group-hover:-translate-y-2 group-hover:border-[#80633a]">
 
-                    {movie.poster_path ? (
+                    {getPosterUrl(movie.poster_path, "w500") ? (
                       <Image
-                        src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`}
+                        src={getPosterUrl(movie.poster_path, "w500")!}
                         alt={movie.title}
                         fill
                         unoptimized

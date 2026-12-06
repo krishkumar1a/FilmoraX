@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { getPosterUrl } from "@/lib/poster";
 
 type Movie = {
   id: number;
@@ -177,9 +178,9 @@ export default function MovieSearch() {
                     className="flex gap-4 px-5 py-4 transition hover:bg-[#1b1510]"
                   >
                     <div className="relative h-16 w-11 shrink-0 overflow-hidden border border-[#3a2b20] bg-[#171310]">
-                      {movie.poster_path ? (
+                      {getPosterUrl(movie.poster_path, "w92") ? (
                         <Image
-                          src={`https://image.tmdb.org/t/p/w92${movie.poster_path}`}
+                          src={getPosterUrl(movie.poster_path, "w92")!}
                           alt={movie.title}
                           fill
                           unoptimized

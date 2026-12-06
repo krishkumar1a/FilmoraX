@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { getPosterUrl } from "@/lib/poster";
 
 type Movie = {
   id: number;
@@ -348,9 +349,9 @@ export default function MovieDiscovery({
               >
                 <div className="relative aspect-[2/3] overflow-hidden border border-[#3a2b20] bg-[#171310] shadow-2xl transition duration-500 group-hover:-translate-y-2 group-hover:border-[#80633a]">
 
-                  {movie.poster_path ? (
+                  {getPosterUrl(movie.poster_path, "w500") ? (
                     <Image
-                      src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`}
+                      src={getPosterUrl(movie.poster_path, "w500")!}
                       alt={movie.title}
                       fill
                       sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"

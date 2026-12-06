@@ -7,6 +7,7 @@ import RemoveFavoriteButton from "@/components/RemoveFavoriteButton";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { tmdbFetch } from "@/lib/tmdb";
+import { getPosterUrl } from "@/lib/poster";
 
 type MovieDetails = {
   id: number;
@@ -247,13 +248,21 @@ export default async function ProfilePage() {
                       {/* Poster */}
                       <div className="relative aspect-[2/3] overflow-hidden bg-[#11100e]">
 
-                        {favorite?.movie
-                          ?.poster_path ? (
+                        {favorite?.movie &&
+                        getPosterUrl(
+                          favorite.movie.poster_path,
+                          "w500"
+                        ) ? (
                           <Link
                             href={`/movies/${favorite.movie.id}`}
                           >
                             <Image
-                              src={`https://image.tmdb.org/t/p/w500${favorite.movie.poster_path}`}
+                              src={
+                                getPosterUrl(
+                                  favorite.movie.poster_path,
+                                  "w500"
+                                )!
+                              }
                               alt={
                                 favorite.movie
                                   .title
