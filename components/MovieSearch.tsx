@@ -51,7 +51,7 @@ export default function MovieSearch() {
 
         setMovies(
           Array.isArray(data.results)
-            ? data.results.slice(0, 6)
+            ? data.results.slice(0, 8)
             : []
         );
       } catch (error) {

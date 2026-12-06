@@ -86,9 +86,10 @@ export default function AiConciergeStudio() {
 
   // Concierge state
   const [prompt, setPrompt] = useState(MOOD_PRESETS[0].prompt);
-  const [era, setEra] = useState("");
-  const [maxRuntime, setMaxRuntime] = useState("");
+  const [activeMood, setActiveMood] = useState(MOOD_PRESETS[0].label);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ConciergeResponse | null>(null);
 
@@ -124,6 +125,7 @@ export default function AiConciergeStudio() {
           body: JSON.stringify({
             prompt: MOOD_PRESETS[0].prompt,
             mood: MOOD_PRESETS[0].label,
+            count: 6,
           }),
         });
         if (!res.ok || !active) return;
@@ -154,6 +156,8 @@ export default function AiConciergeStudio() {
 
     setLoading(true);
     setError("");
+    setActiveMood(moodLabel || "");
+    setHasMore(true);
 
     try {
       const headers: Record<string, string> = {
@@ -169,8 +173,7 @@ export default function AiConciergeStudio() {
         body: JSON.stringify({
           prompt: text,
           mood: moodLabel || "",
-          era: era || undefined,
-          maxRuntime: maxRuntime ? Number(maxRuntime) : undefined,
+          count: 6,
         }),
       });
 
@@ -183,6 +186,61 @@ export default function AiConciergeStudio() {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadMoreRecommendations() {
+    if (!result || loadingMore) return;
+    const text = prompt.trim();
+    if (!text) return;
+
+    setLoadingMore(true);
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (geminiKey.trim()) {
+        headers["x-gemini-key"] = geminiKey.trim();
+      }
+
+      const excludeTitles = result.recommendations.map((r) => r.title);
+      const res = await fetch("/api/ai/concierge", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          prompt: text,
+          mood: activeMood,
+          excludeTitles,
+          count: 4,
+        }),
+      });
+
+      const data = (await res.json()) as ConciergeResponse;
+      if (!res.ok) return;
+
+      const incoming = Array.isArray(data.recommendations)
+        ? data.recommendations
+        : [];
+      if (incoming.length === 0) {
+        setHasMore(false);
+        return;
+      }
+
+      setResult((prev) => {
+        if (!prev) return data;
+        const existing = new Set(prev.recommendations.map((r) => r.title.toLowerCase()));
+        const unique = incoming.filter((r) => !existing.has(r.title.toLowerCase()));
+        if (unique.length === 0) {
+          setHasMore(false);
+          return prev;
+        }
+        return {
+          ...prev,
+          recommendations: [...prev.recommendations, ...unique],
+        };
+      });
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -360,45 +418,15 @@ export default function AiConciergeStudio() {
               ))}
             </div>
 
-            {/* Optional Constraints + Submit */}
-            <div className="mt-6 grid gap-4 border-t border-[#3a2b20] pt-5 sm:grid-cols-[1fr_1fr_auto]">
-              <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-[0.25em] text-[#887963]">
-                  Era / Cinema Style (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={era}
-                  onChange={(e) => setEra(e.target.value)}
-                  placeholder="e.g. 2010s, Classic Noir, Bollywood"
-                  className="mt-1.5 w-full rounded-lg border border-[#3a2b20] bg-[#0b0908] px-3.5 py-2 text-sm text-[#f3ead7] outline-none focus:border-[#c5a15b]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-[0.25em] text-[#887963]">
-                  Max Runtime in Min (Optional)
-                </label>
-                <input
-                  type="number"
-                  min={60}
-                  max={240}
-                  value={maxRuntime}
-                  onChange={(e) => setMaxRuntime(e.target.value)}
-                  placeholder="e.g. 130"
-                  className="mt-1.5 w-full rounded-lg border border-[#3a2b20] bg-[#0b0908] px-3.5 py-2 text-sm text-[#f3ead7] outline-none focus:border-[#c5a15b]"
-                />
-              </div>
-
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full border border-[#c5a15b] bg-[#b9934f] px-7 py-2.5 text-xs font-bold uppercase tracking-[0.2em] text-[#100d09] transition hover:bg-[#d0ae68] disabled:opacity-50 sm:w-auto"
-                >
-                  {loading ? "Curating..." : "Curate My Screening"}
-                </button>
-              </div>
+            {/* Submit */}
+            <div className="mt-6 flex justify-end border-t border-[#3a2b20] pt-5">
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full border border-[#c5a15b] bg-[#b9934f] px-7 py-2.5 text-xs font-bold uppercase tracking-[0.2em] text-[#100d09] transition hover:bg-[#d0ae68] disabled:opacity-50 sm:w-auto"
+              >
+                {loading ? "Curating..." : "Curate My Screening"}
+              </button>
             </div>
 
             {error && (
@@ -510,6 +538,21 @@ export default function AiConciergeStudio() {
                   );
                 })}
               </div>
+
+              {hasMore && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={() => void loadMoreRecommendations()}
+                    className="border border-[#80633a] bg-[#15110e] px-8 py-3 text-xs font-bold uppercase tracking-[0.22em] text-[#c5a15b] transition hover:border-[#c5a15b] hover:bg-[#b9934f] hover:text-[#100d09] disabled:opacity-50"
+                  >
+                    {loadingMore
+                      ? "Loading More Films..."
+                      : "Load More Recommendations"}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

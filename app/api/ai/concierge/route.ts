@@ -118,17 +118,27 @@ const CURATED_ARCHIVE: Array<AiPick & { keywords: string[] }> = [
   },
 ];
 
-function buildFallbackConcierge(prompt: string, mood?: string): ConciergeAiResult {
+function buildFallbackConcierge(
+  prompt: string,
+  mood?: string,
+  excludeTitles: string[] = [],
+  count = 6
+): ConciergeAiResult {
   const tokens = `${prompt} ${mood || ""}`.toLowerCase();
-  const scored = CURATED_ARCHIVE.map((item) => {
-    const hits = item.keywords.reduce(
-      (acc, kw) => (tokens.includes(kw) ? acc + 1 : acc),
-      0
-    );
-    return { item, hits };
-  })
+  const excluded = new Set(excludeTitles.map((t) => t.toLowerCase()));
+
+  const scored = CURATED_ARCHIVE.filter(
+    (item) => !excluded.has(item.title.toLowerCase())
+  )
+    .map((item) => {
+      const hits = item.keywords.reduce(
+        (acc, kw) => (tokens.includes(kw) ? acc + 1 : acc),
+        0
+      );
+      return { item, hits };
+    })
     .sort((a, b) => b.hits - a.hits)
-    .slice(0, 4)
+    .slice(0, count)
     .map(({ item, hits }) => ({
       title: item.title,
       year: item.year,
@@ -232,8 +242,11 @@ export async function POST(request: Request) {
     const body = await request.json();
     const prompt = String(body?.prompt ?? "").trim();
     const mood = String(body?.mood ?? "").trim();
-    const maxRuntime = body?.maxRuntime ? Number(body.maxRuntime) : undefined;
-    const era = String(body?.era ?? "").trim();
+    const excludeTitles: string[] = Array.isArray(body?.excludeTitles)
+      ? body.excludeTitles.map(String)
+      : [];
+    const requestedCount = Number(body?.count) || 6;
+    const count = Math.min(8, Math.max(4, requestedCount));
     const overrideApiKey = request.headers.get("x-gemini-key");
 
     if (!prompt && !mood) {
@@ -244,7 +257,8 @@ export async function POST(request: Request) {
     }
 
     const systemInstruction = `You are FilmoraX Concierge, an acclaimed cinema curator powered by Google Gemini.
-Given a viewer's unstructured mood, constraints, or reference movies, recommend 4 real, widely recognized feature films that fit brilliantly.
+Given a viewer's unstructured mood, constraints, or reference movies, recommend ${count} real, widely recognized feature films that fit brilliantly.
+${excludeTitles.length ? `NEVER recommend any of these already-shown titles: ${excludeTitles.join(", ")}.` : ""}
 
 Return ONLY valid JSON matching this schema:
 {
@@ -265,8 +279,9 @@ Return ONLY valid JSON matching this schema:
     const userPrompt = [
       `Viewer request: "${prompt || mood}"`,
       mood ? `Mood preset: ${mood}` : "",
-      maxRuntime ? `Preferred max runtime: ${maxRuntime} minutes` : "",
-      era ? `Preferred era/language: ${era}` : "",
+      excludeTitles.length
+        ? `Exclude already-listed titles: ${excludeTitles.join(", ")}`
+        : "",
     ]
       .filter(Boolean)
       .join("\n");
@@ -281,11 +296,14 @@ Return ONLY valid JSON matching this schema:
     const result =
       aiResponse.data && Array.isArray(aiResponse.data.recommendations)
         ? aiResponse.data
-        : buildFallbackConcierge(prompt, mood);
+        : buildFallbackConcierge(prompt, mood, excludeTitles, count);
 
-    const hydrated = await Promise.all(
-      result.recommendations.slice(0, 4).map(hydrateWithTmdb)
-    );
+    const excludedSet = new Set(excludeTitles.map((t) => t.toLowerCase()));
+    const freshPicks = result.recommendations
+      .filter((r) => !excludedSet.has(r.title.toLowerCase()))
+      .slice(0, count);
+
+    const hydrated = await Promise.all(freshPicks.map(hydrateWithTmdb));
 
     return NextResponse.json({
       mode: aiResponse.data ? aiResponse.mode : "curated-fallback",

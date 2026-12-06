@@ -61,20 +61,6 @@ export default async function ProfilePage() {
           position: true,
         },
       },
-
-      quizAttempts: {
-        orderBy: {
-          startedAt: "desc",
-        },
-        take: 3,
-        select: {
-          id: true,
-          score: true,
-          totalQuestions: true,
-          startedAt: true,
-          completedAt: true,
-        },
-      },
     },
   });
 
@@ -184,9 +170,9 @@ export default async function ProfilePage() {
 
                   <p className="mt-5 max-w-2xl text-sm leading-7 text-[#756754]">
                     Your personal cinema archive.
-                    Keep your favorite films,
-                    private collections, and quiz
-                    performances all in one place.
+                    Keep your favorite films and
+                    private collections all in one
+                    place.
                   </p>
 
                 </div>
@@ -362,153 +348,6 @@ export default async function ProfilePage() {
           {/* ================================================== */}
 
           <MyListsSection />
-
-          {/* ================================================== */}
-          {/* QUIZ HISTORY */}
-          {/* ================================================== */}
-
-          <section className="mt-16">
-
-            <div className="border-b border-[#3a2b20] pb-7">
-
-              <p className="text-xs font-semibold uppercase tracking-[0.35em] text-[#b9934f]">
-                Your Game Activity
-              </p>
-
-              <h2 className="mt-3 font-serif text-4xl font-semibold text-[#f3ead7]">
-                Quiz History
-              </h2>
-
-              <p className="mt-3 text-[#756754]">
-                Your 3 most recent FilmoraX quiz
-                attempts.
-              </p>
-
-            </div>
-
-            {/* No attempts */}
-            {user.quizAttempts.length ===
-            0 ? (
-              <div className="mt-8 border border-dashed border-[#4a3928] bg-[#11100e] p-10 text-center">
-
-                <div className="font-serif text-5xl text-[#80633a]">
-                  ◆
-                </div>
-
-                <h3 className="mt-5 font-serif text-2xl font-semibold text-[#d9c7a8]">
-                  No quiz attempts yet
-                </h3>
-
-                <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[#756754]">
-                  Complete a movie quiz and
-                  your score will appear here.
-                </p>
-
-                <Link
-                  href="/quiz"
-                  className="mt-6 inline-flex border border-[#c5a15b] bg-[#b9934f] px-7 py-3 text-xs font-bold uppercase tracking-[0.2em] text-[#100d09] transition hover:bg-[#d0ae68]"
-                >
-                  Play Quiz
-                </Link>
-
-              </div>
-            ) : (
-              <div className="mt-8 overflow-hidden border border-[#3a2b20] bg-[#11100e]">
-
-                <div className="divide-y divide-[#2c231b]">
-
-                  {user.quizAttempts.map(
-                    (attempt) => {
-                      const percentage =
-                        Math.round(
-                          (attempt.score /
-                            attempt.totalQuestions) *
-                            100
-                        );
-
-                      return (
-                        <div
-                          key={attempt.id}
-                          className="flex flex-col gap-5 p-6 transition hover:bg-[#15110e] sm:flex-row sm:items-center sm:justify-between"
-                        >
-
-                          <div>
-
-                            <div className="flex items-center gap-3">
-
-                              <span className="text-[#c5a15b]">
-                                ◆
-                              </span>
-
-                              <p className="font-serif text-lg font-semibold text-[#eee1ca]">
-                                Quiz Attempt
-                              </p>
-
-                            </div>
-
-                            <p className="mt-2 text-xs uppercase tracking-[0.15em] text-[#625544]">
-                              {new Date(
-                                attempt.startedAt
-                              ).toLocaleDateString()}
-                            </p>
-
-                          </div>
-
-                          <div className="flex items-center gap-8">
-
-                            <div className="text-right">
-
-                              <p className="font-serif text-2xl font-semibold text-[#c5a15b]">
-                                {
-                                  attempt.score
-                                }
-                                /
-                                {
-                                  attempt.totalQuestions
-                                }
-                              </p>
-
-                              <p className="mt-1 text-xs uppercase tracking-[0.15em] text-[#625544]">
-                                {percentage}%
-                              </p>
-
-                            </div>
-
-                            <div className="text-2xl">
-                              {percentage >=
-                              80
-                                ? "🏆"
-                                : percentage >=
-                                    60
-                                  ? "🎯"
-                                  : "🎬"}
-                            </div>
-
-                          </div>
-
-                        </div>
-                      );
-                    }
-                  )}
-
-                </div>
-
-                {/* Quiz button */}
-                <div className="border-t border-[#3a2b20] p-5 text-center">
-
-                  <Link
-                    href="/quiz"
-                    className="text-xs font-semibold uppercase tracking-[0.2em] text-[#b9934f] transition hover:text-[#e0bd70]"
-                  >
-                    Play Another Quiz →
-                  </Link>
-
-                </div>
-
-              </div>
-            )}
-
-          </section>
 
           {/* ================================================== */}
           {/* BOTTOM CINEMA CTA */}
