@@ -1,37 +1,31 @@
-# FilmoraX — PromptWars × Hoollow 1.0 Submission Guide
+# FilmoraX — PromptWars × Hoollow 1.0 LinkedIn Submission Post
 
-## 1. Push Upgrades to GitHub
-
-Inside `C:\Users\Acer\.gemini\antigravity\scratch\FilmoraX`:
-
-```powershell
-git add .
-git commit -m "feat: add Google Gemini AI Cinema Concierge, Film Analyst, and Director's Cut Trivia"
-git push origin main
-```
-
-Once pushed, Vercel (`https://filmorax-six.vercel.app`) will automatically redeploy!
-*(Tip: In your Vercel Project Settings → Environment Variables, optionally add `GEMINI_API_KEY` from https://aistudio.google.com/apikey so every visitor gets Live Gemini 2.5 Flash out of the box—though the app also includes an instant Curated Vault fallback + browser key input so it never errors!)*
+Copy and paste the post below directly to LinkedIn:
 
 ---
 
-## 2. Ready-to-Post LinkedIn Submission Copy
+🎬 **Finding the right movie shouldn't start with endless scrolling—or end with getting spoiled.**
 
-🎬 Excited to share **FilmoraX** — my **PromptWars × Hoollow 1.0** (Google for Developers × Hack2skill) submission, newly upgraded with **Google Gemini AI**!
+That’s why I upgraded **FilmoraX** into an AI-powered cinema companion for **PromptWars × Hoollow 1.0** (Google for Developers × Hack2skill)!
 
-Finding the right movie rarely starts with a clean title search—it starts with a **mood**, a crowd, or a late-night craving. And deciding whether a film fits shouldn't mean getting spoiled by random review threads.
+Built on a full-stack **Next.js 16 + TypeScript + PostgreSQL + Prisma + Auth.js + TMDB** foundation and supercharged with **Google Gemini (`gemini-3.8-flash` & `gemini-3.5-flash-lite`)**, **FilmoraX** bridges human mood, visual curiosity, and spoiler-free film discovery:
 
-So I upgraded **FilmoraX** (a full-stack Next.js, TypeScript, PostgreSQL, Prisma, Auth.js & TMDB cinema platform) into an intelligent, spoiler-safe AI cinema companion:
+✨ **What I Built Inside FilmoraX:**
 
-✨ **What's New with Google Gemini:**
-1️⃣ **AI Cinema Concierge (`/concierge`):** Describe any messy mood, runtime limit, or reference films (e.g., *"Rainy night sci-fi mystery like Arrival meets Knives Out, zero gore"*) and Gemini curates tailored picks—automatically hydrated with live **TMDB posters, ratings, and film links**.
-2️⃣ **Spoiler-Safe Film Analyst (`/movies/[id]`):** Generates each movie's Vibe DNA (pacing, tone, visual style, complexity), synthesizes **FilmoraX PostgreSQL community reviews**, and answers viewer questions behind a **Spoiler-Free Shield**.
-3️⃣ **Director's Cut AI Trivia:** Generates custom 5-question trivia rounds on any director, genre, or era complete with hints and behind-the-scenes facts.
-4️⃣ **Resilient Full-Stack Design:** Combines Google OAuth, Top-5 Favorites, Private Lists, Server-Scored Quizzes, and a zero-key fallback engine so every feature stays fast and crash-proof.
+1️⃣ **✦ AI Cinema Concierge (`/concierge`):** Describe any mood or watch vibe in plain words—Gemini curates tailored films, hydrates them live with **TMDB posters & ratings**, and lets you load more non-repeating picks on demand.
+2️⃣ **📸 Gemini Vision Scene & Poster Detective:** Upload any movie screenshot, poster, or ticket stub—Gemini Vision reads visual clues, actor/text cues, and cinematography style to identify the film (plus runner-up matches) and link straight to its FilmoraX page.
+3️⃣ **🛡 Spoiler-Safe Film Analyst (`/movies/[id]`):** Breaks down every film's *Vibe DNA* (pacing, tone, visual style, complexity), summarizes **FilmoraX PostgreSQL community reviews**, and answers questions behind a **Spoiler-Free Shield**.
+4️⃣ **🎭 AI Cinema Persona Card (`/profile`):** Reads your Top 5 Favorites, Written Reviews, and Private Collections from PostgreSQL to craft a shareable **Cinephile Archetype** with director matches and blind-spot picks.
+5️⃣ **🎬 Gemini Movie Quiz (`/quiz`):** Connect your Gemini API key to unlock dynamic, spoiler-free *"Guess the Movie"* and *"Cinema Lore"* rounds that never leak the title in the clue.
 
-🔗 **Live Deployment:** https://filmorax-six.vercel.app/
-💻 **GitHub Repository:** https://github.com/krishkumar1a/FilmoraX
+⚡ **Engineering Highlights:**
+• Multimodal Gemini JSON & Vision cascade (`gemini-3.8-flash` → `gemini-3.5-flash-lite`) with automatic model discovery
+• Server-side TMDB image & metadata routing (`/api/poster`) + resilient fallback catalog so discovery never breaks
+• Google OAuth, Top 5 Favorites, Written Reviews, and Private Movie Lists backed by PostgreSQL & Prisma ORM
 
-Built with Next.js 16, React 19, TypeScript, Tailwind CSS, PostgreSQL, Prisma, Auth.js, TMDB API & Google Gemini. Would love your feedback!
+🔗 **Live App:** https://filmorax-six.vercel.app/
+💻 **GitHub Repo:** https://github.com/krishkumar1a/FilmoraX
 
-#PromptWars #Hack2skill #GoogleForDevelopers #BuildWithAI #GeminiAI #NextJS #TypeScript #FullStack #CinemaTech
+Try out the **AI Concierge**, **Scene Detective**, or **Gemini Movie Quiz** and tell me what **Cinema Persona** you get! 👇
+
+#PromptWars #Hack2skill #GoogleForDevelopers #BuildWithAI #GeminiAI #NextJS #TypeScript #PostgreSQL #Prisma #FullStack #WebDevelopment #CinemaTech

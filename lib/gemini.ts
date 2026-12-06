@@ -145,9 +145,13 @@ export async function callGeminiJson<T>({
         imageMimeType
       );
 
-      if (response.status === 404) {
+      if (
+        response.status === 404 ||
+        response.status === 429 ||
+        response.status >= 500
+      ) {
         const text = await response.text();
-        lastError = `Gemini HTTP 404 (${model}): ${text.slice(0, 140)}`;
+        lastError = `Gemini HTTP ${response.status} (${model}): ${text.slice(0, 140)}`;
         continue;
       }
 
