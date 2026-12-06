@@ -40,13 +40,13 @@ type SceneDetectiveResponse = {
   mode: "gemini-live" | "curated-fallback";
   model: string;
   detection: {
+    observedTextOrFaces?: string;
     movieTitle: string;
     year: number;
     confidence: number;
     visualClues: string[];
     spoilerFreeContext: string;
     cinematographyNote: string;
-    similarVibes: Array<{ title: string; year: number; reason: string }>;
   };
   tmdb: {
     id: number;
@@ -56,6 +56,13 @@ type SceneDetectiveResponse = {
     vote_average: number;
     overview: string;
   } | null;
+  alternatives?: Array<{
+    title: string;
+    year: number;
+    confidence: number;
+    reason: string;
+    tmdbId: number | null;
+  }>;
 };
 
 function createSampleSceneDataUrl(kind: "sample-inception" | "sample-interstellar"): string {
@@ -431,7 +438,7 @@ export default function AiConciergeStudio() {
     reader.onload = () => {
       const img = new window.Image();
       img.onload = () => {
-        const maxDim = 1024;
+        const maxDim = 1400;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -439,7 +446,7 @@ export default function AiConciergeStudio() {
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressed = canvas.toDataURL("image/jpeg", 0.85);
+        const compressed = canvas.toDataURL("image/jpeg", 0.9);
         const rawB64 = compressed.split(",")[1] || "";
         setScenePreview(compressed);
         setSceneBase64(rawB64);
@@ -910,6 +917,49 @@ export default function AiConciergeStudio() {
                     🎥 <strong>Cinematography:</strong>{" "}
                     {sceneResult.detection.cinematographyNote}
                   </p>
+
+                  {sceneResult.detection.observedTextOrFaces && (
+                    <p className="text-xs text-[#887963]">
+                      👁 <strong>Observed Subject / Text:</strong>{" "}
+                      {sceneResult.detection.observedTextOrFaces}
+                    </p>
+                  )}
+
+                  {sceneResult.alternatives && sceneResult.alternatives.length > 0 && (
+                    <div className="rounded-xl border border-[#3a2b20] bg-[#0b0908] p-4">
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-[#c5a15b]">
+                        Other Possible Matches
+                      </div>
+                      <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                        {sceneResult.alternatives.map((alt) => (
+                          <div
+                            key={`${alt.title}-${alt.year}`}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[#3a2b20] bg-[#11100e] px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <span className="font-semibold text-[#f3ead7]">
+                                {alt.title} ({alt.year})
+                              </span>
+                              <span className="ml-2 text-[#c5a15b]">
+                                {alt.confidence}%
+                              </span>
+                              <div className="text-[11px] text-[#887963]">
+                                {alt.reason}
+                              </div>
+                            </div>
+                            {alt.tmdbId && (
+                              <Link
+                                href={`/movies/${alt.tmdbId}`}
+                                className="shrink-0 text-[11px] font-semibold text-[#e0bd70] hover:underline"
+                              >
+                                View →
+                              </Link>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

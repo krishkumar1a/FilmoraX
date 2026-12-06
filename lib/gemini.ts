@@ -118,7 +118,10 @@ export async function callGeminiJson<T>({
     };
   }
 
-  const modelsToTry = Array.from(new Set([DEFAULT_MODEL, ...CANDIDATE_MODELS]));
+  const baseModels = imageBase64
+    ? ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
+    : [DEFAULT_MODEL, ...CANDIDATE_MODELS];
+  const modelsToTry = Array.from(new Set(baseModels));
   let lastError = "Gemini request failed.";
   let lastModel = DEFAULT_MODEL;
 

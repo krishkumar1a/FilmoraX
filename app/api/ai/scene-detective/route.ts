@@ -2,14 +2,22 @@ import { NextResponse } from "next/server";
 import { callGeminiJson } from "@/lib/gemini";
 import { resolveTmdbFallback } from "@/lib/tmdbFallback";
 
+type CandidateMatch = {
+  title: string;
+  year: number;
+  confidence: number;
+  reason: string;
+};
+
 type SceneDetectiveAi = {
+  observedTextOrFaces: string;
   movieTitle: string;
   year: number;
   confidence: number;
   visualClues: string[];
   spoilerFreeContext: string;
   cinematographyNote: string;
-  similarVibes: Array<{ title: string; year: number; reason: string }>;
+  alternativeMatches: CandidateMatch[];
 };
 
 type TmdbSearchMatch = {
@@ -93,50 +101,62 @@ export async function POST(request: Request) {
       );
     }
 
-    const systemInstruction = `You are FilmoraX Scene Detective, an expert film historian and multimodal vision analyst.
-Inspect the uploaded movie screenshot, poster photo, meme, or ticket stub (along with any optional user note) and identify the most likely feature film.
+    const systemInstruction = `You are FilmoraX Scene Detective, an elite film archivist and multimodal vision specialist across Hollywood, Bollywood, South Indian, East Asian, European, and animated cinema.
 
-CRITICAL RULES:
-1. Stay 100% SPOILER-FREE in "spoilerFreeContext" — never reveal endings or plot twists.
-2. List specific visual details you observed in the image under "visualClues".
-3. Respond ONLY with valid JSON matching this schema:
+HOW TO IDENTIFY ACCURATELY:
+1. First examine ANY visible text (poster title, tagline, credits, studio logo, watermark, subtitles) and record it in "observedTextOrFaces". If a title or actor name is visibly written on a poster, trust that text!
+2. Carefully examine actor faces, hairstyles, costumes, weapons/props, color grading, and setting—never guess a generic blockbuster like Inception/Interstellar unless the visual evidence truly matches.
+3. Stay 100% SPOILER-FREE in "spoilerFreeContext".
+4. Provide 2-3 honest runner-up candidates in "alternativeMatches" in case a frame is ambiguous.
+
+Respond ONLY with valid JSON matching this schema:
 {
+  "observedTextOrFaces": string (exact visible text, actors, or defining visual subject),
   "movieTitle": string (exact official English film title),
   "year": number (4-digit release year),
-  "confidence": number (0-100),
+  "confidence": number (0-100, honest estimate),
   "visualClues": [string, string, string],
-  "spoilerFreeContext": string (2 concise spoiler-free sentences describing the film/scene vibe),
-  "cinematographyNote": string (1 sentence on lighting, framing, color palette, or visual craft),
-  "similarVibes": [
-    { "title": string, "year": number, "reason": string },
-    { "title": string, "year": number, "reason": string }
+  "spoilerFreeContext": string (2 concise spoiler-free sentences),
+  "cinematographyNote": string (1 sentence on lighting, framing, or visual style),
+  "alternativeMatches": [
+    { "title": string, "year": number, "confidence": number, "reason": string },
+    { "title": string, "year": number, "confidence": number, "reason": string }
   ]
 }`;
 
     const userPrompt = clueText
-      ? `Identify the film from this image. Viewer note: "${clueText}"`
-      : "Identify the film from this uploaded movie scene, poster, or ticket image.";
+      ? `Identify the exact film from this image. Viewer hint: "${clueText}". Inspect visible text, faces, costumes, and setting carefully before concluding.`
+      : "Identify the exact film from this image. Inspect any visible poster text, actor faces, costumes, props, and setting carefully before concluding.";
 
     const aiResponse = await callGeminiJson<SceneDetectiveAi>({
       systemInstruction,
       userPrompt,
       overrideApiKey: overrideApiKey || undefined,
-      temperature: 0.25,
+      temperature: 0.15,
       imageBase64,
       imageMimeType: mimeType,
     });
 
     if (aiResponse.data) {
-      const tmdb = await lookupTmdbFilm(
-        aiResponse.data.movieTitle,
-        aiResponse.data.year
-      );
+      const [tmdb, altHydrated] = await Promise.all([
+        lookupTmdbFilm(aiResponse.data.movieTitle, aiResponse.data.year),
+        Promise.all(
+          (aiResponse.data.alternativeMatches || []).slice(0, 3).map(async (alt) => {
+            const match = await lookupTmdbFilm(alt.title, alt.year);
+            return {
+              ...alt,
+              tmdbId: match?.id ?? null,
+            };
+          })
+        ),
+      ]);
 
       return NextResponse.json({
         mode: aiResponse.mode,
         model: aiResponse.model,
         detection: aiResponse.data,
         tmdb,
+        alternatives: altHydrated,
       });
     }
 
@@ -145,6 +165,7 @@ CRITICAL RULES:
       const isInception = sampleId === "sample-inception";
       const demo: SceneDetectiveAi = isInception
         ? {
+            observedTextOrFaces: "Brass spinning top totem with folded Paris street horizon",
             movieTitle: "Inception",
             year: 2010,
             confidence: 96,
@@ -157,12 +178,12 @@ CRITICAL RULES:
               "A high-concept dream-heist thriller centered around subconscious architecture and an iconic spinning totem used to distinguish reality from dreams.",
             cinematographyNote:
               "Wally Pfister pairs crisp architectural symmetry with practical rotating sets and deep shadow contrast.",
-            similarVibes: [
-              { title: "Arrival", year: 2016, reason: "Puzzle-like narrative structure with emotional weight." },
-              { title: "The Prestige", year: 2006, reason: "Layered illusion and obsession crafted by Christopher Nolan." },
+            alternativeMatches: [
+              { title: "The Prestige", year: 2006, confidence: 45, reason: "Similar Nolan mystery aesthetic." },
             ],
           }
         : {
+            observedTextOrFaces: "Luminous accretion disk orbiting a supermassive black hole",
             movieTitle: "Interstellar",
             year: 2014,
             confidence: 97,
@@ -175,9 +196,8 @@ CRITICAL RULES:
               "An epic space odyssey following explorers crossing a wormhole near Saturn in search of a habitable home for humanity.",
             cinematographyNote:
               "Hoyte van Hoytema uses IMAX 70mm scale and stark light-dark contrast to make cosmic relativity feel tactile.",
-            similarVibes: [
-              { title: "Arrival", year: 2016, reason: "Time, science, and parental emotion intertwined." },
-              { title: "Inception", year: 2010, reason: "Monumental practical scale and Hans Zimmer score." },
+            alternativeMatches: [
+              { title: "Arrival", year: 2016, confidence: 42, reason: "Cosmic scale sci-fi drama." },
             ],
           };
 
@@ -187,6 +207,7 @@ CRITICAL RULES:
         model: aiResponse.model,
         detection: demo,
         tmdb,
+        alternatives: [],
         fallbackReason: aiResponse.error,
       });
     }
