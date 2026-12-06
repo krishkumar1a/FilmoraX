@@ -1,6 +1,12 @@
 export type GeminiMode = "gemini-live" | "curated-fallback";
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const CANDIDATE_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash",
+];
 
 export type GeminiCallOptions = {
   systemInstruction: string;
@@ -8,6 +14,69 @@ export type GeminiCallOptions = {
   overrideApiKey?: string | null;
   temperature?: number;
 };
+
+async function discoverFlashModel(apiKey: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      models?: Array<{
+        name?: string;
+        supportedGenerationMethods?: string[];
+      }>;
+    };
+    const match = (json.models || []).find(
+      (m) =>
+        m.name?.includes("gemini") &&
+        m.name?.includes("flash") &&
+        m.supportedGenerationMethods?.includes("generateContent")
+    );
+    if (!match?.name) return null;
+    return match.name.replace(/^models\//, "");
+  } catch {
+    return null;
+  }
+}
+
+async function postGenerateContent(
+  model: string,
+  apiKey: string,
+  systemInstruction: string,
+  userPrompt: string,
+  temperature: number
+) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  return fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: systemInstruction }],
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: userPrompt }],
+        },
+      ],
+      generationConfig: {
+        temperature,
+        responseMimeType: "application/json",
+      },
+    }),
+    cache: "no-store",
+  });
+}
 
 export async function callGeminiJson<T>({
   systemInstruction,
@@ -30,74 +99,82 @@ export async function callGeminiJson<T>({
     };
   }
 
+  const modelsToTry = Array.from(new Set([DEFAULT_MODEL, ...CANDIDATE_MODELS]));
+  let lastError = "Gemini request failed.";
+  let lastModel = DEFAULT_MODEL;
+
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
+    for (let i = 0; i <= modelsToTry.length; i++) {
+      let model = modelsToTry[i];
+      if (!model) {
+        const discovered = await discoverFlashModel(apiKey);
+        if (!discovered || modelsToTry.includes(discovered)) break;
+        model = discovered;
+      }
 
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: userPrompt }],
-          },
-        ],
-        generationConfig: {
-          temperature,
-          responseMimeType: "application/json",
-        },
-      }),
-      cache: "no-store",
-    });
+      lastModel = model;
+      const response = await postGenerateContent(
+        model,
+        apiKey,
+        systemInstruction,
+        userPrompt,
+        temperature
+      );
 
-    if (!response.ok) {
-      const text = await response.text();
+      if (response.status === 404) {
+        const text = await response.text();
+        lastError = `Gemini HTTP 404 (${model}): ${text.slice(0, 140)}`;
+        continue;
+      }
+
+      if (!response.ok) {
+        const text = await response.text();
+        return {
+          data: null,
+          mode: "curated-fallback",
+          model,
+          error: `Gemini HTTP ${response.status}: ${text.slice(0, 160)}`,
+        };
+      }
+
+      const payload = await response.json();
+      const rawText: string | undefined =
+        payload?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+      if (!rawText) {
+        return {
+          data: null,
+          mode: "curated-fallback",
+          model,
+          error: "Empty Gemini response.",
+        };
+      }
+
+      const cleaned = rawText
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/```$/i, "")
+        .trim();
+
+      const parsed = JSON.parse(cleaned) as T;
       return {
-        data: null,
-        mode: "curated-fallback",
-        model: DEFAULT_MODEL,
-        error: `Gemini HTTP ${response.status}: ${text.slice(0, 140)}`,
+        data: parsed,
+        mode: "gemini-live",
+        model,
       };
     }
 
-    const payload = await response.json();
-    const rawText: string | undefined =
-      payload?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!rawText) {
-      return {
-        data: null,
-        mode: "curated-fallback",
-        model: DEFAULT_MODEL,
-        error: "Empty Gemini response.",
-      };
-    }
-
-    const cleaned = rawText
-      .replace(/^```json\s*/i, "")
-      .replace(/^```\s*/i, "")
-      .replace(/```$/i, "")
-      .trim();
-
-    const parsed = JSON.parse(cleaned) as T;
     return {
-      data: parsed,
-      mode: "gemini-live",
-      model: DEFAULT_MODEL,
+      data: null,
+      mode: "curated-fallback",
+      model: lastModel,
+      error: lastError,
     };
   } catch (error) {
     return {
       data: null,
       mode: "curated-fallback",
-      model: DEFAULT_MODEL,
+      model: lastModel,
       error: error instanceof Error ? error.message : "Gemini request failed.",
     };
   }

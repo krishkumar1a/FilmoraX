@@ -18,7 +18,7 @@ https://github.com/krishkumar1a/FilmoraX
 
 ### ✦ Gemini AI Cinema Concierge & Director's Cut Trivia (`/concierge`)
 
-- **Mood-to-Movie Curation:** Describe any mood, watch scenario, era, or runtime constraint and get tailored Gemini 2.5 recommendations hydrated live with TMDB posters, ratings, and direct links
+- **Mood-to-Movie Curation:** Describe any mood, watch scenario, era, or runtime constraint and get tailored Gemini recommendations hydrated live with TMDB posters, ratings, and direct links
 - **Spoiler-Safe Film Analyst (`/movies/[id]`):** Per-film AI Verdict, Vibe DNA (Pacing, Emotional Tone, Visual Style, Complexity), FilmoraX community review consensus, and interactive Spoiler-Shield Q&A
 - **Director's Cut AI Trivia:** Generate custom 5-question trivia decks on any director, genre, or era with hints and behind-the-scenes facts
 - **Zero-Key Fallback:** Includes a curated local vault fallback + optional browser-stored Gemini key so visitors can try AI features even without server credentials

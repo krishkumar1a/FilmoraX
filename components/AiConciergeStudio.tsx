@@ -99,6 +99,7 @@ export default function AiConciergeStudio() {
   const [triviaDeckTitle, setTriviaDeckTitle] = useState("");
   const [triviaMode, setTriviaMode] = useState<"gemini-live" | "curated-fallback" | null>(null);
   const [questions, setQuestions] = useState<AiTriviaQuestion[]>([]);
+  const [seenQuestions, setSeenQuestions] = useState<string[]>([]);
   const [qIndex, setQIndex] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
   const [showHint, setShowHint] = useState(false);
@@ -208,11 +209,20 @@ export default function AiConciergeStudio() {
       const res = await fetch("/api/ai/trivia", {
         method: "POST",
         headers,
-        body: JSON.stringify({ theme: triviaTheme, difficulty }),
+        body: JSON.stringify({
+          theme: triviaTheme,
+          difficulty,
+          avoidQuestions: seenQuestions,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to generate trivia.");
-      setQuestions(data.questions || []);
+      const loaded: AiTriviaQuestion[] = data.questions || [];
+      setQuestions(loaded);
+      setSeenQuestions((prev) => [
+        ...prev.slice(-15),
+        ...loaded.map((q) => q.question),
+      ]);
       setTriviaDeckTitle(data.deckTitle || triviaTheme);
       setTriviaMode(data.mode || "curated-fallback");
     } catch {
@@ -566,6 +576,13 @@ export default function AiConciergeStudio() {
                 </button>
               ))}
             </div>
+            {triviaMode === "curated-fallback" && (
+              <p className="mt-3 text-xs text-[#9f917d]">
+                Showing themed Vault Bank questions. Enter your Gemini key under{" "}
+                <strong className="text-[#c5a15b]">Optional API Key</strong> above (or set{" "}
+                <code>GEMINI_API_KEY</code> on Vercel) for unlimited live AI questions.
+              </p>
+            )}
           </form>
 
           {triviaLoading && (

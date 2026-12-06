@@ -41,6 +41,7 @@ export default function MovieQuiz() {
 
   const [deckTitle, setDeckTitle] = useState("");
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [seenQuestions, setSeenQuestions] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showHint, setShowHint] = useState(false);
@@ -85,6 +86,7 @@ export default function MovieQuiz() {
           difficulty,
           modeType,
           requireUserKey: true,
+          avoidQuestions: seenQuestions,
         }),
       });
 
@@ -99,6 +101,10 @@ export default function MovieQuiz() {
 
       setDeckTitle(data.deckTitle || theme);
       setQuestions(data.questions);
+      setSeenQuestions((prev) => [
+        ...prev.slice(-15),
+        ...data.questions.map((q: QuizQuestion) => q.question),
+      ]);
       setCurrentIndex(0);
       setSelectedIndex(null);
       setShowHint(false);
