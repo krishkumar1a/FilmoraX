@@ -58,11 +58,42 @@ const FALLBACK_DECK: TriviaPayload = {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const theme = String(body?.theme ?? "World Cinema Classics").trim();
+    const theme = String(body?.theme ?? "Guess the Movie (Mixed Genres)").trim();
     const difficulty = String(body?.difficulty ?? "cinephile").trim();
-    const overrideApiKey = request.headers.get("x-gemini-key");
+    const modeType = String(body?.modeType ?? "trivia").trim(); // "guess-movie" | "trivia"
+    const requireUserKey = Boolean(body?.requireUserKey);
+    const overrideApiKey = request.headers.get("x-gemini-key")?.trim() || "";
 
-    const systemInstruction = `You are FilmoraX Quizmaster. Generate a crisp, accurate 5-question multiple-choice cinema trivia round on the requested theme and difficulty.
+    if (requireUserKey && !overrideApiKey) {
+      return NextResponse.json(
+        { error: "Please enter your Google Gemini API key before starting the quiz." },
+        { status: 400 }
+      );
+    }
+
+    const systemInstruction =
+      modeType === "guess-movie"
+        ? `You are FilmoraX Quizmaster. Generate a 5-question "Guess the Movie" multiple-choice quiz on the requested theme and difficulty.
+CRITICAL RULES:
+1. Write an evocative, spoiler-free plot/vibe clue in "question" WITHOUT mentioning the movie's title or any exact title words inside the clue.
+2. Provide 4 plausible real movie titles in "options" (only 1 is the exact match at "correctIndex").
+3. Provide a helpful non-giveaway "hint" (e.g. release year, director, or lead actor).
+4. Provide a 1-sentence "funFact" about the movie.
+
+Return ONLY valid JSON matching this schema:
+{
+  "deckTitle": string,
+  "questions": [
+    {
+      "question": string,
+      "hint": string,
+      "options": [string, string, string, string],
+      "correctIndex": number (0, 1, 2, or 3),
+      "funFact": string
+    }
+  ]
+}`
+        : `You are FilmoraX Quizmaster. Generate a crisp, accurate 5-question multiple-choice cinema trivia round on the requested theme and difficulty.
 
 Return ONLY valid JSON matching this schema:
 {
@@ -83,9 +114,20 @@ Return ONLY valid JSON matching this schema:
     const aiResponse = await callGeminiJson<TriviaPayload>({
       systemInstruction,
       userPrompt,
-      overrideApiKey,
-      temperature: 0.6,
+      overrideApiKey: requireUserKey ? overrideApiKey : overrideApiKey || undefined,
+      temperature: 0.65,
     });
+
+    if (requireUserKey && !aiResponse.data) {
+      return NextResponse.json(
+        {
+          error:
+            aiResponse.error ||
+            "Could not verify your Gemini API key with Google AI. Check the key and try again.",
+        },
+        { status: 401 }
+      );
+    }
 
     const validDeck =
       aiResponse.data &&

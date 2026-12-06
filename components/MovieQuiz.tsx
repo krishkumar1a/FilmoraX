@@ -1,600 +1,543 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
-const TOTAL_QUESTIONS = 5;
-
-type QuizOption = {
-  id: number;
-  title: string;
-};
+import { FormEvent, useEffect, useState } from "react";
 
 type QuizQuestion = {
-  id: string;
   question: string;
-  overview: string;
-  options: QuizOption[];
-  correctAnswer: number;
+  hint: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  funFact: string;
 };
 
-type QuizAnswer = {
-  questionId: string;
-  movieId: number;
-  userAnswer: number;
-};
-
-type QuizReviewItem = {
-  questionId: string;
+type QuizReviewEntry = {
   question: string;
-  options: QuizOption[];
-  userAnswer: number | null;
-  userAnswerTitle: string;
-  correctAnswer: number;
-  correctAnswerTitle: string;
+  selectedOption: string;
+  correctOption: string;
   isCorrect: boolean;
+  funFact: string;
 };
+
+const STORAGE_GEMINI_KEY = "filmorax_gemini_key";
+
+const THEME_PRESETS = [
+  "Popular Hollywood & World Cinema",
+  "Mind-Bending Sci-Fi & Thrillers",
+  "Bollywood & Indian Cinema Classics",
+  "Oscar Winners & Modern Masterpieces",
+  "90s & 2000s Nostalgia",
+];
 
 export default function MovieQuiz() {
-  const [quiz, setQuiz] =
-    useState<QuizQuestion | null>(null);
+  const [apiKey, setApiKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [modeType, setModeType] = useState<"guess-movie" | "trivia">("guess-movie");
+  const [theme, setTheme] = useState(THEME_PRESETS[0]);
+  const [difficulty, setDifficulty] = useState<"casual" | "cinephile" | "director">("cinephile");
 
-  const [questionNumber, setQuestionNumber] =
-    useState(1);
+  const [started, setStarted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const [selectedAnswer, setSelectedAnswer] =
-    useState<number | null>(null);
-
+  const [deckTitle, setDeckTitle] = useState("");
+  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [showHint, setShowHint] = useState(false);
   const [score, setScore] = useState(0);
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [submitting, setSubmitting] =
-    useState(false);
-
-  const [finished, setFinished] =
-    useState(false);
-
-  const [error, setError] =
-    useState("");
-
-  const [review, setReview] =
-    useState<QuizReviewItem[]>([]);
-
-  /*
-   * useRef is important here.
-   *
-   * React state updates are asynchronous, so using state
-   * directly when submitting the final answer could miss
-   * the fifth answer.
-   */
-  const answersRef =
-    useRef<QuizAnswer[]>([]);
-
-  async function loadQuestion() {
-  setLoading(true);
-  setError("");
-
-  try {
-    const usedMovieIds = answersRef.current
-      .map((answer) => answer.questionId)
-      .filter(Boolean);
-
-    const query =
-      usedMovieIds.length > 0
-        ? `?usedIds=${usedMovieIds.join(",")}`
-        : "";
-
-    const response = await fetch(
-      `/api/quiz/questions${query}`,
-      {
-        cache: "no-store",
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        data.error || "Unable to load quiz question."
-      );
-    }
-
-    setQuiz(data);
-  } catch (error) {
-    console.error(error);
-
-    setError(
-      error instanceof Error
-        ? error.message
-        : "Unable to load quiz question."
-    );
-  } finally {
-    setLoading(false);
-  }
-}
+  const [review, setReview] = useState<QuizReviewEntry[]>([]);
+  const [finished, setFinished] = useState(false);
 
   useEffect(() => {
-    loadQuestion();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const saved = window.localStorage.getItem(STORAGE_GEMINI_KEY) || "";
+      if (saved) setApiKey(saved);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  function selectAnswer(movieId: number) {
-    if (
-      selectedAnswer !== null ||
-      !quiz ||
-      submitting
-    ) {
+  async function handleStartQuiz(e: FormEvent) {
+    e.preventDefault();
+    const trimmedKey = apiKey.trim();
+
+    if (!trimmedKey) {
+      setError("Please enter your Google Gemini API key before starting the quiz.");
       return;
     }
 
-    setSelectedAnswer(movieId);
+    setError("");
+    setLoading(true);
+    window.localStorage.setItem(STORAGE_GEMINI_KEY, trimmedKey);
 
-    answersRef.current = [
-      ...answersRef.current,
+    try {
+      const response = await fetch("/api/ai/trivia", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-gemini-key": trimmedKey,
+        },
+        body: JSON.stringify({
+          theme: theme.trim() || THEME_PRESETS[0],
+          difficulty,
+          modeType,
+          requireUserKey: true,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to generate Gemini quiz.");
+      }
+
+      if (!Array.isArray(data.questions) || data.questions.length === 0) {
+        throw new Error("Gemini returned no quiz questions. Please try again.");
+      }
+
+      setDeckTitle(data.deckTitle || theme);
+      setQuestions(data.questions);
+      setCurrentIndex(0);
+      setSelectedIndex(null);
+      setShowHint(false);
+      setScore(0);
+      setReview([]);
+      setFinished(false);
+      setStarted(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to start Gemini quiz.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleSelectOption(optionIdx: number) {
+    if (selectedIndex !== null || !questions[currentIndex]) return;
+
+    const currentQ = questions[currentIndex];
+    const isCorrect = optionIdx === currentQ.correctIndex;
+
+    setSelectedIndex(optionIdx);
+    if (isCorrect) {
+      setScore((prev) => prev + 1);
+    }
+
+    setReview((prev) => [
+      ...prev,
       {
-        questionId: quiz.id,
-        userAnswer: movieId,
-        movieId: 0
+        question: currentQ.question,
+        selectedOption: currentQ.options[optionIdx],
+        correctOption: currentQ.options[currentQ.correctIndex],
+        isCorrect,
+        funFact: currentQ.funFact,
       },
-    ];
-
-    if (movieId === quiz.correctAnswer) {
-      setScore(
-        (currentScore) =>
-          currentScore + 1
-      );
-    }
+    ]);
   }
 
-  async function nextQuestion() {
-    if (
-      !quiz ||
-      selectedAnswer === null ||
-      submitting
-    ) {
+  function handleNext() {
+    if (selectedIndex === null) return;
+    if (currentIndex + 1 >= questions.length) {
+      setFinished(true);
       return;
     }
-
-    if (
-      questionNumber >=
-      TOTAL_QUESTIONS
-    ) {
-      const finalAnswers =
-        answersRef.current;
-
-      if (
-        finalAnswers.length !==
-        TOTAL_QUESTIONS
-      ) {
-        setError(
-          `Quiz answers are incomplete. Received ${finalAnswers.length} of ${TOTAL_QUESTIONS} answers.`
-        );
-
-        return;
-      }
-
-      try {
-        setSubmitting(true);
-        setError("");
-
-        const response = await fetch(
-          "/api/quiz/complete",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type":
-                "application/json",
-            },
-            body: JSON.stringify({
-              totalQuestions:
-                TOTAL_QUESTIONS,
-              answers: finalAnswers,
-            }),
-          }
-        );
-
-        const data =
-          await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            data.error ||
-              "Unable to save quiz result."
-          );
-        }
-
-        setScore(data.score);
-
-        setReview(
-          Array.isArray(data.review)
-            ? data.review
-            : []
-        );
-
-        setFinished(true);
-      } catch (err) {
-        console.error(err);
-
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to save quiz result."
-        );
-      } finally {
-        setSubmitting(false);
-      }
-
-      return;
-    }
-
-    setQuestionNumber(
-      (currentNumber) =>
-        currentNumber + 1
-    );
-
-    await loadQuestion();
+    setCurrentIndex((prev) => prev + 1);
+    setSelectedIndex(null);
+    setShowHint(false);
   }
 
-  function playAgain() {
-    answersRef.current = [];
-
-    setQuiz(null);
-    setQuestionNumber(1);
-    setSelectedAnswer(null);
-    setScore(0);
+  function handleResetToSetup() {
+    setStarted(false);
     setFinished(false);
+    setQuestions([]);
+    setCurrentIndex(0);
+    setSelectedIndex(null);
+    setShowHint(false);
+    setScore(0);
     setReview([]);
     setError("");
-
-    loadQuestion();
   }
 
-  function getOptionClass(
-    optionId: number
-  ) {
-    if (!quiz) {
-      return "";
-    }
-
-    if (selectedAnswer === null) {
-      return "border-zinc-700 bg-zinc-900 hover:border-red-500 hover:bg-zinc-800";
-    }
-
-    if (
-      optionId === quiz.correctAnswer
-    ) {
-      return "border-green-500 bg-green-500/10 text-green-300";
-    }
-
-    if (
-      optionId === selectedAnswer
-    ) {
-      return "border-red-500 bg-red-500/10 text-red-300";
-    }
-
-    return "border-zinc-800 bg-zinc-950 text-zinc-500";
-  }
-
-  if (finished) {
+  // 1. PRE-QUIZ API KEY GATE & SETUP
+  if (!started) {
     return (
-      <section className="mx-auto w-full max-w-4xl">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-xl">
-          <div className="text-center">
-            <p className="text-sm font-medium uppercase tracking-wider text-zinc-500">
-              Quiz Complete
-            </p>
+      <form
+        onSubmit={handleStartQuiz}
+        className="rounded-2xl border border-[#80633a]/70 bg-[#11100e] p-6 shadow-[0_0_50px_rgba(184,145,72,0.08)] sm:p-8"
+      >
+        <div className="border-b border-[#3a2b20] pb-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#c5a15b]">
+            Step 1 · Connect Your Gemini Key
+          </p>
+          <h2 className="mt-2 font-serif text-2xl font-semibold text-[#f5ead3]">
+            Enter Your Gemini API Key to Unlock the Quiz
+          </h2>
+          <p className="mt-2 text-sm text-[#9f917d]">
+            Every round is generated live by Google Gemini with spoiler-free clues so answers are never leaked in the prompt. Your key stays in your browser only.
+          </p>
+        </div>
 
-            <h2 className="mt-2 text-3xl font-bold text-white">
-              Your Score
-            </h2>
-
-            <p className="mt-4 text-5xl font-bold text-red-500">
-              {score}/{TOTAL_QUESTIONS}
-            </p>
-
-            <p className="mt-2 text-zinc-400">
-              {Math.round(
-                (score /
-                  TOTAL_QUESTIONS) *
-                  100
-              )}
-              %
-            </p>
+        {/* Required API Key Input */}
+        <div className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="quiz-gemini-key"
+              className="text-xs font-semibold uppercase tracking-[0.2em] text-[#c5a15b]"
+            >
+              Google Gemini API Key <span className="text-red-400">*Required</span>
+            </label>
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-semibold text-[#e0bd70] underline hover:text-[#f5ead3]"
+            >
+              Get a free Gemini key →
+            </a>
           </div>
 
-          {review.length > 0 && (
-            <div className="mt-10">
-              <h3 className="mb-5 text-xl font-semibold text-white">
-                Answer Review
-              </h3>
-
-              <div className="space-y-5">
-                {review.map(
-                  (item, index) => (
-                    <div
-                      key={
-                        item.questionId
-                      }
-                      className="rounded-xl border border-zinc-800 bg-zinc-950 p-5"
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <h4 className="font-semibold text-white">
-                          {index + 1}.{" "}
-                          {item.question}
-                        </h4>
-
-                        <span
-                          className={
-                            item.isCorrect
-                              ? "shrink-0 rounded-full bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400"
-                              : "shrink-0 rounded-full bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-400"
-                          }
-                        >
-                          {item.isCorrect
-                            ? "Correct"
-                            : "Incorrect"}
-                        </span>
-                      </div>
-
-                      <div className="mt-4 grid gap-2">
-                        {item.options.map(
-                          (option) => {
-                            const isUserAnswer =
-                              item.userAnswer ===
-                              option.id;
-
-                            const isCorrectAnswer =
-                              item.correctAnswer ===
-                              option.id;
-
-                            let className =
-                              "border-zinc-800 bg-zinc-900 text-zinc-300";
-
-                            if (
-                              isCorrectAnswer
-                            ) {
-                              className =
-                                "border-green-500/50 bg-green-500/10 text-green-300";
-                            } else if (
-                              isUserAnswer
-                            ) {
-                              className =
-                                "border-red-500/50 bg-red-500/10 text-red-300";
-                            }
-
-                            return (
-                              <div
-                                key={
-                                  option.id
-                                }
-                                className={`rounded-lg border px-4 py-3 text-sm ${className}`}
-                              >
-                                <div className="flex items-center justify-between gap-3">
-                                  <span>
-                                    {
-                                      option.title
-                                    }
-                                  </span>
-
-                                  <div className="flex gap-2 text-xs font-medium">
-                                    {isUserAnswer && (
-                                      <span>
-                                        Your answer
-                                      </span>
-                                    )}
-
-                                    {isCorrectAnswer && (
-                                      <span>
-                                        Correct
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          }
-                        )}
-                      </div>
-
-                      <div className="mt-4 space-y-2 text-sm">
-                        <p
-                          className={
-                            item.isCorrect
-                              ? "text-green-400"
-                              : "text-red-400"
-                          }
-                        >
-                          <span className="font-semibold">
-                            Your answer:
-                          </span>{" "}
-                          {item.userAnswerTitle}
-                        </p>
-
-                        {!item.isCorrect && (
-                          <p className="text-green-400">
-                            <span className="font-semibold">
-                              Correct answer:
-                            </span>{" "}
-                            {
-                              item.correctAnswerTitle
-                            }
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="mt-8 flex justify-center">
+          <div className="mt-2 flex gap-2">
+            <input
+              id="quiz-gemini-key"
+              type={showKey ? "text" : "password"}
+              required
+              value={apiKey}
+              onChange={(e) => {
+                setApiKey(e.target.value);
+                if (error) setError("");
+              }}
+              placeholder="Paste your AIzaSy... Gemini API key"
+              className="min-w-0 flex-1 rounded-xl border border-[#3a2b20] bg-[#0b0908] px-4 py-3 text-sm text-[#f3ead7] outline-none placeholder:text-[#625544] focus:border-[#c5a15b]"
+            />
             <button
               type="button"
-              onClick={playAgain}
-              className="rounded-full bg-red-500 px-6 py-3 font-semibold text-white transition hover:bg-red-600"
+              onClick={() => setShowKey((v) => !v)}
+              className="border border-[#3a2b20] bg-[#0b0908] px-4 text-xs uppercase tracking-wider text-[#cbbda7] hover:border-[#80633a]"
             >
-              Play Again
+              {showKey ? "Hide" : "Show"}
             </button>
           </div>
         </div>
-      </section>
-    );
-  }
 
-  if (loading) {
-    return (
-      <section className="mx-auto w-full max-w-3xl">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-8 text-center">
-          <p className="text-zinc-400">
-            Loading question...
-          </p>
+        {/* Quiz Mode */}
+        <div className="mt-6">
+          <span className="block text-xs font-semibold uppercase tracking-[0.2em] text-[#c5a15b]">
+            Quiz Style
+          </span>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setModeType("guess-movie")}
+              className={`rounded-xl border p-4 text-left transition ${
+                modeType === "guess-movie"
+                  ? "border-[#c5a15b] bg-[#b9934f]/15 text-[#f5ead3]"
+                  : "border-[#3a2b20] bg-[#0b0908] text-[#9f917d] hover:border-[#80633a]"
+              }`}
+            >
+              <div className="font-serif text-lg font-semibold text-[#e0bd70]">
+                🎬 Guess the Movie
+              </div>
+              <div className="mt-1 text-xs leading-5">
+                Read a spoiler-free plot &amp; vibe clue and choose which film matches it.
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setModeType("trivia")}
+              className={`rounded-xl border p-4 text-left transition ${
+                modeType === "trivia"
+                  ? "border-[#c5a15b] bg-[#b9934f]/15 text-[#f5ead3]"
+                  : "border-[#3a2b20] bg-[#0b0908] text-[#9f917d] hover:border-[#80633a]"
+              }`}
+            >
+              <div className="font-serif text-lg font-semibold text-[#e0bd70]">
+                ✦ Cinema Lore Trivia
+              </div>
+              <div className="mt-1 text-xs leading-5">
+                Test your knowledge of directors, scores, cinematography, and twists.
+              </div>
+            </button>
+          </div>
         </div>
-      </section>
-    );
-  }
 
-  if (!quiz) {
-    return (
-      <section className="mx-auto w-full max-w-3xl">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-8 text-center">
-          <p className="text-red-400">
-            {error ||
-              "Unable to load quiz."}
-          </p>
-
-          <button
-            type="button"
-            onClick={loadQuestion}
-            className="mt-5 rounded-full bg-red-500 px-5 py-2 font-medium text-white transition hover:bg-red-600"
-          >
-            Try Again
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section className="mx-auto w-full max-w-3xl">
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-xl sm:p-8">
-        <div className="flex items-center justify-between">
+        {/* Theme & Difficulty */}
+        <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_190px]">
           <div>
-            <p className="text-sm font-medium text-zinc-500">
-              Movie Quiz
-            </p>
-
-            <p className="mt-1 text-lg font-semibold text-white">
-              Question{" "}
-              {questionNumber} of{" "}
-              {TOTAL_QUESTIONS}
-            </p>
+            <label
+              htmlFor="quiz-theme"
+              className="block text-xs font-semibold uppercase tracking-[0.2em] text-[#c5a15b]"
+            >
+              Movie Theme / Genre / Director
+            </label>
+            <input
+              id="quiz-theme"
+              type="text"
+              value={theme}
+              onChange={(e) => setTheme(e.target.value)}
+              placeholder="e.g. Christopher Nolan, 90s Thrillers, Studio Ghibli..."
+              className="mt-2 w-full rounded-xl border border-[#3a2b20] bg-[#0b0908] px-4 py-2.5 text-sm text-[#f3ead7] outline-none focus:border-[#c5a15b]"
+            />
           </div>
 
-          <div className="rounded-full bg-zinc-800 px-4 py-2 text-sm font-semibold text-zinc-300">
-            Score: {score}
+          <div>
+            <label
+              htmlFor="quiz-difficulty"
+              className="block text-xs font-semibold uppercase tracking-[0.2em] text-[#c5a15b]"
+            >
+              Difficulty
+            </label>
+            <select
+              id="quiz-difficulty"
+              value={difficulty}
+              onChange={(e) =>
+                setDifficulty(e.target.value as "casual" | "cinephile" | "director")
+              }
+              className="mt-2 w-full rounded-xl border border-[#3a2b20] bg-[#0b0908] px-3.5 py-2.5 text-sm text-[#f3ead7] outline-none focus:border-[#c5a15b]"
+            >
+              <option value="casual">Casual</option>
+              <option value="cinephile">Cinephile</option>
+              <option value="director">Director&apos;s Cut</option>
+            </select>
           </div>
         </div>
 
-        <div className="mt-6 h-2 overflow-hidden rounded-full bg-zinc-800">
-          <div
-            className="h-full rounded-full bg-red-500 transition-all"
-            style={{
-              width: `${
-                (questionNumber /
-                  TOTAL_QUESTIONS) *
-                100
-              }%`,
-            }}
-          />
+        <div className="mt-3 flex flex-wrap gap-2">
+          {THEME_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setTheme(preset)}
+              className="rounded-full border border-[#3a2b20] bg-[#0b0908] px-3 py-1 text-xs text-[#cbbda7] transition hover:border-[#c5a15b] hover:text-[#e0bd70]"
+            >
+              {preset}
+            </button>
+          ))}
         </div>
-
-        <div className="mt-8">
-          <p className="text-lg leading-8 text-zinc-200">
-            {quiz.overview}
-          </p>
-        </div>
-
-        <h2 className="mt-8 text-xl font-bold text-white">
-          {quiz.question}
-        </h2>
-
-        <div className="mt-5 grid gap-3">
-          {quiz.options.map(
-            (option) => (
-              <button
-                key={option.id}
-                type="button"
-                disabled={
-                  selectedAnswer !== null ||
-                  submitting
-                }
-                onClick={() =>
-                  selectAnswer(
-                    option.id
-                  )
-                }
-                className={`rounded-xl border p-4 text-left text-sm font-medium transition ${getOptionClass(
-                  option.id
-                )}`}
-              >
-                {option.title}
-              </button>
-            )
-          )}
-        </div>
-
-        {selectedAnswer !== null && (
-          <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-            {selectedAnswer ===
-            quiz.correctAnswer ? (
-              <p className="font-medium text-green-400">
-                ✓ Correct answer!
-              </p>
-            ) : (
-              <p className="font-medium text-red-400">
-                ✕ Incorrect. The correct
-                answer is{" "}
-                {
-                  quiz.options.find(
-                    (option) =>
-                      option.id ===
-                      quiz.correctAnswer
-                  )?.title
-                }
-                .
-              </p>
-            )}
-          </div>
-        )}
 
         {error && (
-          <div className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 p-4">
-            <p className="text-sm text-red-400">
-              {error}
-            </p>
+          <div className="mt-5 rounded-xl border border-red-500/50 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+            {error}
           </div>
         )}
 
-        <div className="mt-7 flex justify-end">
+        <button
+          type="submit"
+          disabled={loading || !apiKey.trim()}
+          className="mt-7 w-full border border-[#c5a15b] bg-[#b9934f] px-6 py-3.5 text-xs font-bold uppercase tracking-[0.22em] text-[#100d09] transition hover:bg-[#d0ae68] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {loading
+            ? "Generating 5 Gemini Questions..."
+            : !apiKey.trim()
+            ? "Enter Gemini API Key to Start"
+            : "Start 5-Question Gemini Quiz →"}
+        </button>
+      </form>
+    );
+  }
+
+  // 2. FINAL SCORE & REVIEW SCREEN
+  if (finished) {
+    return (
+      <div className="space-y-8">
+        <div className="rounded-2xl border border-[#c5a15b]/60 bg-[#14100d] p-8 text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.35em] text-[#c5a15b]">
+            Screening Complete · {deckTitle}
+          </p>
+          <h2 className="mt-3 font-serif text-5xl font-semibold text-[#f5ead3]">
+            {score} / {questions.length}
+          </h2>
+          <p className="mt-3 text-sm text-[#cbbda7]">
+            {score === questions.length
+              ? "Grand Archivist — flawless score!"
+              : score >= 3
+              ? "True Cinephile — sharp movie instincts!"
+              : "Warm-up complete — try another Gemini round!"}
+          </p>
+
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={handleResetToSetup}
+              className="border border-[#c5a15b] bg-[#b9934f] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.2em] text-[#100d09] transition hover:bg-[#d0ae68]"
+            >
+              Play New Gemini Quiz
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <h3 className="font-serif text-2xl font-semibold text-[#f5ead3]">
+            Answer Review
+          </h3>
+          {review.map((item, idx) => (
+            <div
+              key={idx}
+              className={`rounded-2xl border p-5 ${
+                item.isCorrect
+                  ? "border-emerald-500/40 bg-emerald-950/15"
+                  : "border-red-500/40 bg-red-950/15"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider">
+                <span className="text-[#c5a15b]">Question {idx + 1}</span>
+                <span className={item.isCorrect ? "text-emerald-300" : "text-red-300"}>
+                  {item.isCorrect ? "✓ Correct" : "✗ Incorrect"}
+                </span>
+              </div>
+              <p className="mt-2 font-serif text-lg text-[#f5ead3]">{item.question}</p>
+              <p className="mt-2 text-sm text-[#cbbda7]">
+                Your answer: <strong className="text-[#f5ead3]">{item.selectedOption}</strong>
+                {!item.isCorrect && (
+                  <>
+                    {" "}
+                    · Correct answer:{" "}
+                    <strong className="text-emerald-300">{item.correctOption}</strong>
+                  </>
+                )}
+              </p>
+              <p className="mt-2 text-xs text-[#9f917d]">🎬 {item.funFact}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // 3. ACTIVE QUESTION SCREEN
+  const currentQ = questions[currentIndex];
+  if (!currentQ) return null;
+
+  return (
+    <div className="rounded-2xl border border-[#3a2b20] bg-[#11100e] p-6 sm:p-8">
+      {/* Top Progress */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3a2b20] pb-4">
+        <div>
+          <span className="text-xs font-semibold uppercase tracking-[0.25em] text-[#c5a15b]">
+            {deckTitle}
+          </span>
+          <div className="mt-1 text-xs text-[#887963]">
+            Question {currentIndex + 1} of {questions.length} ·{" "}
+            {modeType === "guess-movie" ? "Guess the Movie" : "Cinema Trivia"}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="border border-[#80633a]/50 bg-[#0b0908] px-3 py-1 font-mono text-xs text-[#e0bd70]">
+            Score: {score}
+          </span>
           <button
             type="button"
-            onClick={nextQuestion}
-            disabled={
-              selectedAnswer === null ||
-              submitting
-            }
-            className="rounded-full bg-red-500 px-6 py-3 font-semibold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={handleResetToSetup}
+            className="text-xs uppercase tracking-wider text-[#887963] hover:text-[#c5a15b]"
           >
-            {submitting
-              ? "Saving..."
-              : questionNumber ===
-                  TOTAL_QUESTIONS
-                ? "Finish Quiz"
-                : "Next Question"}
+            Change Key / Topic
           </button>
         </div>
       </div>
-    </section>
+
+      {/* Prompt */}
+      <div className="mt-6">
+        <p className="font-serif text-2xl leading-relaxed text-[#f5ead3]">
+          {currentQ.question}
+        </p>
+        {modeType === "guess-movie" && (
+          <p className="mt-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#c5a15b]">
+            Which movie matches this description?
+          </p>
+        )}
+      </div>
+
+      {/* Hint */}
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={() => setShowHint((v) => !v)}
+          className="text-xs font-semibold uppercase tracking-wider text-[#c5a15b] hover:underline"
+        >
+          {showHint ? `Director's Hint: ${currentQ.hint}` : "✦ Reveal Director's Hint"}
+        </button>
+      </div>
+
+      {/* 4 Options */}
+      <div className="mt-6 grid gap-3">
+        {currentQ.options.map((option, idx) => {
+          const answered = selectedIndex !== null;
+          const isCorrect = idx === currentQ.correctIndex;
+          const isChosen = idx === selectedIndex;
+
+          let optionClass =
+            "border-[#3a2b20] bg-[#0b0908] text-[#f3ead7] hover:border-[#c5a15b]";
+          if (answered) {
+            if (isCorrect) {
+              optionClass =
+                "border-emerald-500/80 bg-emerald-950/35 text-emerald-200";
+            } else if (isChosen) {
+              optionClass = "border-red-500/80 bg-red-950/35 text-red-200";
+            } else {
+              optionClass = "border-[#3a2b20] bg-[#0b0908]/50 text-[#625544]";
+            }
+          }
+
+          return (
+            <button
+              key={idx}
+              type="button"
+              disabled={answered}
+              onClick={() => handleSelectOption(idx)}
+              className={`flex items-center justify-between rounded-xl border px-5 py-4 text-left text-sm transition ${optionClass}`}
+            >
+              <span>
+                <span className="mr-3 font-mono text-xs text-[#c5a15b]">
+                  {String.fromCharCode(65 + idx)}.
+                </span>
+                {option}
+              </span>
+              {answered && isCorrect && (
+                <span className="text-xs font-semibold text-emerald-300">✓ Correct</span>
+              )}
+              {answered && isChosen && !isCorrect && (
+                <span className="text-xs font-semibold text-red-300">Your Choice</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Feedback & Next */}
+      {selectedIndex !== null && (
+        <div className="mt-6 rounded-xl border border-[#80633a]/60 bg-[#15110e] p-5">
+          <div className="text-sm font-semibold">
+            {selectedIndex === currentQ.correctIndex ? (
+              <span className="text-emerald-300">✓ Correct! Spot on.</span>
+            ) : (
+              <span className="text-red-300">
+                ✗ Incorrect. The correct answer is{" "}
+                <strong className="text-emerald-300">
+                  {currentQ.options[currentQ.correctIndex]}
+                </strong>
+                .
+              </span>
+            )}
+          </div>
+          <p className="mt-2 text-sm text-[#e0bd70]">
+            🎬 <strong>Fun Fact:</strong> {currentQ.funFact}
+          </p>
+
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={handleNext}
+              className="border border-[#c5a15b] bg-[#b9934f] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.2em] text-[#100d09] transition hover:bg-[#d0ae68]"
+            >
+              {currentIndex + 1 >= questions.length
+                ? "Finish & View Results →"
+                : "Next Question →"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
