@@ -402,6 +402,8 @@ export default function AiConciergeStudio() {
     }
     setSceneLoading(true);
     setSceneError("");
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 22000);
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -412,6 +414,7 @@ export default function AiConciergeStudio() {
       const res = await fetch("/api/ai/scene-detective", {
         method: "POST",
         headers,
+        signal: controller.signal,
         body: JSON.stringify({
           imageBase64: b64,
           mimeType: overrideMime ?? sceneMime,
@@ -425,9 +428,16 @@ export default function AiConciergeStudio() {
       }
       setSceneResult(data);
     } catch (err) {
-      setSceneError(err instanceof Error ? err.message : "Scene analysis failed.");
+      const msg =
+        err instanceof Error && err.name === "AbortError"
+          ? "Request timed out due to heavy Gemini demand — please click Identify Film again."
+          : err instanceof Error
+          ? err.message
+          : "Scene analysis failed.";
+      setSceneError(msg);
       setSceneResult(null);
     } finally {
+      window.clearTimeout(timeoutId);
       setSceneLoading(false);
     }
   }
@@ -438,7 +448,7 @@ export default function AiConciergeStudio() {
     reader.onload = () => {
       const img = new window.Image();
       img.onload = () => {
-        const maxDim = 1400;
+        const maxDim = 960;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -446,7 +456,7 @@ export default function AiConciergeStudio() {
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressed = canvas.toDataURL("image/jpeg", 0.9);
+        const compressed = canvas.toDataURL("image/jpeg", 0.84);
         const rawB64 = compressed.split(",")[1] || "";
         setScenePreview(compressed);
         setSceneBase64(rawB64);

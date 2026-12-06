@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { callGeminiJson } from "@/lib/gemini";
 import { resolveTmdbFallback } from "@/lib/tmdbFallback";
 
+export const maxDuration = 30;
+
 type CandidateMatch = {
   title: string;
   year: number;
@@ -49,7 +51,7 @@ async function lookupTmdbFilm(title: string, year: number): Promise<TmdbSearchMa
         Authorization: `Bearer ${token}`,
         accept: "application/json",
       },
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(2500),
       cache: "no-store",
     });
 
@@ -67,7 +69,7 @@ async function lookupTmdbFilm(title: string, year: number): Promise<TmdbSearchMa
           Authorization: `Bearer ${token}`,
           accept: "application/json",
         },
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(2500),
         cache: "no-store",
       }
     );

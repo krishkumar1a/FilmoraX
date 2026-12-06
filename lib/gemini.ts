@@ -5,7 +5,6 @@ const CANDIDATE_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
   "gemini-3.1-flash-lite",
-  "gemini-2.5-flash",
 ];
 
 export type GeminiCallOptions = {
@@ -23,7 +22,7 @@ async function discoverFlashModel(apiKey: string): Promise<string | null> {
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
         apiKey
       )}`,
-      { cache: "no-store" }
+      { signal: AbortSignal.timeout(2500), cache: "no-store" }
     );
     if (!res.ok) return null;
     const json = (await res.json()) as {
@@ -91,6 +90,7 @@ async function postGenerateContent(
         responseMimeType: "application/json",
       },
     }),
+    signal: AbortSignal.timeout(6500),
     cache: "no-store",
   });
 }
@@ -119,7 +119,7 @@ export async function callGeminiJson<T>({
   }
 
   const baseModels = imageBase64
-    ? ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
+    ? ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
     : [DEFAULT_MODEL, ...CANDIDATE_MODELS];
   const modelsToTry = Array.from(new Set(baseModels));
   let lastError = "Gemini request failed.";
@@ -135,15 +135,23 @@ export async function callGeminiJson<T>({
       }
 
       lastModel = model;
-      const response = await postGenerateContent(
-        model,
-        apiKey,
-        systemInstruction,
-        userPrompt,
-        temperature,
-        imageBase64,
-        imageMimeType
-      );
+      let response: Response;
+      try {
+        response = await postGenerateContent(
+          model,
+          apiKey,
+          systemInstruction,
+          userPrompt,
+          temperature,
+          imageBase64,
+          imageMimeType
+        );
+      } catch (err) {
+        lastError = `Gemini timeout/network (${model}): ${
+          err instanceof Error ? err.message : "request error"
+        }`;
+        continue;
+      }
 
       if (
         response.status === 404 ||
