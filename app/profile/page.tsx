@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import Navbar from "@/components/Navbar";
+import CinemaPersonaCard from "@/components/CinemaPersonaCard";
 import MyListsSection from "@/components/MyListsSection";
 import RemoveFavoriteButton from "@/components/RemoveFavoriteButton";
 import { auth } from "@/auth";
@@ -191,6 +192,18 @@ export default async function ProfilePage() {
               ))}
             </div>
           </section>
+
+          {/* ================================================== */}
+          {/* AI CINEMA PERSONA CARD */}
+          {/* ================================================== */}
+
+          <CinemaPersonaCard
+            displayName={
+              user.username ||
+              user.name ||
+              "FilmoraX User"
+            }
+          />
 
           {/* ================================================== */}
           {/* FAVORITE MOVIES */}

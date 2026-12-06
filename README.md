@@ -20,7 +20,8 @@ https://github.com/krishkumar1a/FilmoraX
 
 - **Mood-to-Movie Curation:** Describe any mood, watch scenario, era, or runtime constraint and get tailored Gemini recommendations hydrated live with TMDB posters, ratings, and direct links
 - **Spoiler-Safe Film Analyst (`/movies/[id]`):** Per-film AI Verdict, Vibe DNA (Pacing, Emotional Tone, Visual Style, Complexity), FilmoraX community review consensus, and interactive Spoiler-Shield Q&A
-- **Director's Cut AI Trivia:** Generate custom 5-question trivia decks on any director, genre, or era with hints and behind-the-scenes facts
+- **Director's Cut AI Trivia & Gemini Movie Quiz (`/quiz` & `/concierge`):** Generate custom 5-question spoiler-free movie guessing and trivia rounds on any director, genre, or era
+- **AI Cinema Persona Card (`/profile`):** Analyzes your Top 5 Favorites, Reviews, and Private Lists with Gemini to craft a shareable Cinephile Archetype card with director matches and blind-spot picks
 - **Zero-Key Fallback:** Includes a curated local vault fallback + optional browser-stored Gemini key so visitors can try AI features even without server credentials
 
 ### 🎞️ Movie Discovery
@@ -172,6 +173,7 @@ FilmoraX uses Next.js API routes for backend functionality.
 |---|---|
 | `/api/ai/concierge` | Gemini mood-to-movie curation + TMDB poster hydration |
 | `/api/ai/movie-insights` | Spoiler-safe film analysis & community review synthesis |
+| `/api/ai/persona` | Gemini Cinephile Archetype card from user favorites, lists & reviews |
 | `/api/ai/trivia` | Dynamic theme-based AI cinema trivia generation |
 | `/api/movies` | Fetch popular movies from TMDB |
 | `/api/movies/[id]/reviews` | Read and manage movie reviews |
