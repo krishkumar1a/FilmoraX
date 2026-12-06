@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { getPosterUrl } from "@/lib/poster";
 
 type ConciergePick = {
@@ -35,6 +35,88 @@ type AiTriviaQuestion = {
   correctIndex: number;
   funFact: string;
 };
+
+type SceneDetectiveResponse = {
+  mode: "gemini-live" | "curated-fallback";
+  model: string;
+  detection: {
+    movieTitle: string;
+    year: number;
+    confidence: number;
+    visualClues: string[];
+    spoilerFreeContext: string;
+    cinematographyNote: string;
+    similarVibes: Array<{ title: string; year: number; reason: string }>;
+  };
+  tmdb: {
+    id: number;
+    title: string;
+    poster_path: string | null;
+    release_date: string;
+    vote_average: number;
+    overview: string;
+  } | null;
+};
+
+function createSampleSceneDataUrl(kind: "sample-inception" | "sample-interstellar"): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 360;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+
+  if (kind === "sample-inception") {
+    const g = ctx.createLinearGradient(0, 0, 640, 360);
+    g.addColorStop(0, "#0b1320");
+    g.addColorStop(1, "#1e293b");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 640, 360);
+    // Folded city silhouette
+    ctx.fillStyle = "#090d16";
+    ctx.fillRect(0, 0, 640, 82);
+    for (let i = 0; i < 12; i++) {
+      ctx.fillRect(30 + i * 50, 82, 34, 45 + (i % 3) * 28);
+    }
+    // Table & brass spinning totem
+    ctx.fillStyle = "#11100e";
+    ctx.fillRect(0, 270, 640, 90);
+    ctx.fillStyle = "#c5a15b";
+    ctx.beginPath();
+    ctx.moveTo(320, 268);
+    ctx.lineTo(290, 212);
+    ctx.lineTo(350, 212);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(316, 186, 8, 28);
+    ctx.strokeStyle = "rgba(224,189,112,0.5)";
+    ctx.beginPath();
+    ctx.ellipse(320, 268, 42, 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "#03050a";
+    ctx.fillRect(0, 0, 640, 360);
+    // Accretion disk glow
+    const rg = ctx.createRadialGradient(320, 180, 34, 320, 180, 175);
+    rg.addColorStop(0, "#000000");
+    rg.addColorStop(0.28, "#000000");
+    rg.addColorStop(0.42, "#fbbf24");
+    rg.addColorStop(0.7, "rgba(217, 119, 6, 0.25)");
+    rg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, 640, 360);
+    ctx.strokeStyle = "#fde68a";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(320, 180, 165, 24, -0.08, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#000000";
+    ctx.beginPath();
+    ctx.arc(320, 180, 48, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  return canvas.toDataURL("image/jpeg", 0.88);
+}
 
 const MOOD_PRESETS = [
   {
@@ -80,9 +162,20 @@ const TRIVIA_THEMES = [
 const STORAGE_GEMINI_KEY = "filmorax_gemini_key";
 
 export default function AiConciergeStudio() {
-  const [activeTab, setActiveTab] = useState<"concierge" | "trivia">("concierge");
+  const [activeTab, setActiveTab] = useState<"concierge" | "detective" | "trivia">("concierge");
   const [geminiKey, setGeminiKey] = useState("");
   const [showKeyBox, setShowKeyBox] = useState(false);
+
+  // Scene Detective state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [scenePreview, setScenePreview] = useState("");
+  const [sceneBase64, setSceneBase64] = useState("");
+  const [sceneMime, setSceneMime] = useState("image/jpeg");
+  const [sceneSampleId, setSceneSampleId] = useState("");
+  const [sceneClueText, setSceneClueText] = useState("");
+  const [sceneLoading, setSceneLoading] = useState(false);
+  const [sceneError, setSceneError] = useState("");
+  const [sceneResult, setSceneResult] = useState<SceneDetectiveResponse | null>(null);
 
   // Concierge state
   const [prompt, setPrompt] = useState(MOOD_PRESETS[0].prompt);
@@ -290,6 +383,87 @@ export default function AiConciergeStudio() {
     }
   }
 
+  async function runSceneDetective(
+    overrideBase64?: string,
+    overrideMime?: string,
+    overrideSampleId?: string
+  ) {
+    const b64 = overrideBase64 ?? sceneBase64;
+    if (!b64) {
+      setSceneError("Upload a movie screenshot/poster or pick a sample scene first.");
+      return;
+    }
+    setSceneLoading(true);
+    setSceneError("");
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (geminiKey.trim()) {
+        headers["x-gemini-key"] = geminiKey.trim();
+      }
+      const res = await fetch("/api/ai/scene-detective", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          imageBase64: b64,
+          mimeType: overrideMime ?? sceneMime,
+          clueText: sceneClueText,
+          sampleId: overrideSampleId ?? sceneSampleId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Unable to analyze this image.");
+      }
+      setSceneResult(data);
+    } catch (err) {
+      setSceneError(err instanceof Error ? err.message : "Scene analysis failed.");
+      setSceneResult(null);
+    } finally {
+      setSceneLoading(false);
+    }
+  }
+
+  function handleSceneFile(file: File | undefined) {
+    if (!file || !file.type.startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const maxDim = 1024;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.85);
+        const rawB64 = compressed.split(",")[1] || "";
+        setScenePreview(compressed);
+        setSceneBase64(rawB64);
+        setSceneMime("image/jpeg");
+        setSceneSampleId("");
+        setSceneResult(null);
+        setSceneError("");
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function loadSampleScene(kind: "sample-inception" | "sample-interstellar") {
+    const dataUrl = createSampleSceneDataUrl(kind);
+    const rawB64 = dataUrl.split(",")[1] || "";
+    setScenePreview(dataUrl);
+    setSceneBase64(rawB64);
+    setSceneMime("image/jpeg");
+    setSceneSampleId(kind);
+    setSceneResult(null);
+    void runSceneDetective(rawB64, "image/jpeg", kind);
+  }
+
   const currentQuestion = questions[qIndex];
 
   return (
@@ -307,6 +481,17 @@ export default function AiConciergeStudio() {
             }`}
           >
             ✦ Gemini Mood Concierge
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("detective")}
+            className={`border px-5 py-2.5 text-xs font-bold uppercase tracking-[0.2em] transition ${
+              activeTab === "detective"
+                ? "border-[#c5a15b] bg-[#b9934f] text-[#100d09]"
+                : "border-[#3a2b20] bg-[#0b0908] text-[#cbbda7] hover:border-[#80633a]"
+            }`}
+          >
+            📸 Scene Detective
           </button>
           <button
             type="button"
@@ -558,7 +743,181 @@ export default function AiConciergeStudio() {
         </div>
       )}
 
-      {/* TAB 2: AI DIRECTOR'S CUT TRIVIA */}
+      {/* TAB 2: SCENE & POSTER DETECTIVE */}
+      {activeTab === "detective" && (
+        <div className="space-y-8">
+          <div className="rounded-2xl border border-[#80633a]/70 bg-[#11100e] p-6 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-[0.3em] text-[#c5a15b]">
+                  Gemini Multimodal Vision
+                </span>
+                <h2 className="mt-1 font-serif text-2xl font-semibold text-[#f5ead3]">
+                  Identify Any Movie From a Screenshot, Poster, or Ticket
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => loadSampleScene("sample-inception")}
+                  className="rounded-full border border-[#3a2b20] bg-[#0b0908] px-3.5 py-1.5 text-xs text-[#cbbda7] hover:border-[#c5a15b] hover:text-[#e0bd70]"
+                >
+                  ✦ Sample 1: Spinning Totem Still
+                </button>
+                <button
+                  type="button"
+                  onClick={() => loadSampleScene("sample-interstellar")}
+                  className="rounded-full border border-[#3a2b20] bg-[#0b0908] px-3.5 py-1.5 text-xs text-[#cbbda7] hover:border-[#c5a15b] hover:text-[#e0bd70]"
+                >
+                  ✦ Sample 2: Black Hole Horizon
+                </button>
+              </div>
+            </div>
+
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleSceneFile(e.dataTransfer.files?.[0]);
+              }}
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  fileInputRef.current?.click();
+                }
+              }}
+              className="mt-5 cursor-pointer rounded-2xl border-2 border-dashed border-[#4a3928] bg-[#0b0908] p-6 text-center transition hover:border-[#c5a15b]"
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => handleSceneFile(e.target.files?.[0])}
+              />
+              {scenePreview ? (
+                <div className="mx-auto max-w-md space-y-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={scenePreview}
+                    alt="Uploaded scene preview"
+                    className="mx-auto max-h-60 rounded-xl border border-[#3a2b20] object-contain"
+                  />
+                  <p className="text-xs text-[#9f917d]">
+                    Click or drop another image to replace
+                  </p>
+                </div>
+              ) : (
+                <div className="py-6">
+                  <div className="font-serif text-3xl text-[#c5a15b]">📸</div>
+                  <p className="mt-2 text-sm text-[#cbbda7]">
+                    Drop any movie frame, poster, meme, or ticket photo here — or{" "}
+                    <span className="font-semibold text-[#e0bd70]">browse</span>
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <input
+                type="text"
+                value={sceneClueText}
+                onChange={(e) => setSceneClueText(e.target.value)}
+                placeholder="Optional hint (e.g. '90s thriller I saw on TV' or 'Which actor is this?')..."
+                className="flex-1 rounded-xl border border-[#3a2b20] bg-[#0b0908] px-4 py-2.5 text-sm text-[#f3ead7] outline-none focus:border-[#c5a15b]"
+              />
+              <button
+                type="button"
+                disabled={sceneLoading || !sceneBase64}
+                onClick={() => void runSceneDetective()}
+                className="border border-[#c5a15b] bg-[#b9934f] px-6 py-2.5 text-xs font-bold uppercase tracking-[0.2em] text-[#100d09] transition hover:bg-[#d0ae68] disabled:opacity-50"
+              >
+                {sceneLoading ? "Investigating..." : "Identify Film →"}
+              </button>
+            </div>
+
+            {sceneError && (
+              <p className="mt-4 rounded-xl border border-red-500/40 bg-red-950/30 px-4 py-3 text-sm text-red-200">
+                {sceneError}
+              </p>
+            )}
+          </div>
+
+          {sceneResult && (
+            <div className="overflow-hidden rounded-2xl border border-[#80633a]/70 bg-[#11100e] p-6 sm:p-8">
+              <div className="grid gap-6 md:grid-cols-[180px_1fr]">
+                <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-[#3a2b20] bg-[#171310]">
+                  {getPosterUrl(sceneResult.tmdb?.poster_path, "w500") ? (
+                    <Image
+                      src={getPosterUrl(sceneResult.tmdb?.poster_path, "w500")!}
+                      alt={sceneResult.detection.movieTitle}
+                      fill
+                      unoptimized
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center p-4 text-center font-serif text-lg text-[#c5a15b]">
+                      {sceneResult.detection.movieTitle}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.3em] text-[#c5a15b]">
+                        {sceneResult.detection.confidence}% Visual Match ·{" "}
+                        {sceneResult.mode === "gemini-live"
+                          ? `Live Gemini (${sceneResult.model})`
+                          : "Sample Demo"}
+                      </span>
+                      <h3 className="mt-1 font-serif text-3xl font-semibold text-[#f5ead3]">
+                        {sceneResult.detection.movieTitle}{" "}
+                        <span className="text-lg text-[#887963]">
+                          ({sceneResult.detection.year})
+                        </span>
+                      </h3>
+                    </div>
+
+                    {sceneResult.tmdb && (
+                      <Link
+                        href={`/movies/${sceneResult.tmdb.id}`}
+                        className="border border-[#c5a15b] bg-[#b9934f] px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-[#100d09] transition hover:bg-[#d0ae68]"
+                      >
+                        Open on FilmoraX →
+                      </Link>
+                    )}
+                  </div>
+
+                  <p className="text-sm leading-6 text-[#cbbda7]">
+                    {sceneResult.detection.spoilerFreeContext}
+                  </p>
+
+                  <div className="rounded-xl border border-[#3a2b20] bg-[#0b0908] p-4">
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.25em] text-[#c5a15b]">
+                      Visual Clues Detected
+                    </div>
+                    <ul className="mt-2 space-y-1 text-xs text-[#f3ead7]">
+                      {sceneResult.detection.visualClues.map((clue) => (
+                        <li key={clue}>◆ {clue}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <p className="text-xs text-[#9f917d]">
+                    🎥 <strong>Cinematography:</strong>{" "}
+                    {sceneResult.detection.cinematographyNote}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: AI DIRECTOR'S CUT TRIVIA */}
       {activeTab === "trivia" && (
         <div className="space-y-8">
           <form

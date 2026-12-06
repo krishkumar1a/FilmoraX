@@ -13,6 +13,8 @@ export type GeminiCallOptions = {
   userPrompt: string;
   overrideApiKey?: string | null;
   temperature?: number;
+  imageBase64?: string;
+  imageMimeType?: string;
 };
 
 async function discoverFlashModel(apiKey: string): Promise<string | null> {
@@ -48,11 +50,26 @@ async function postGenerateContent(
   apiKey: string,
   systemInstruction: string,
   userPrompt: string,
-  temperature: number
+  temperature: number,
+  imageBase64?: string,
+  imageMimeType?: string
 ) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
     apiKey
   )}`;
+
+  const parts: Array<
+    { text: string } | { inlineData: { mimeType: string; data: string } }
+  > = [{ text: userPrompt }];
+
+  if (imageBase64) {
+    parts.push({
+      inlineData: {
+        mimeType: imageMimeType || "image/jpeg",
+        data: imageBase64,
+      },
+    });
+  }
 
   return fetch(endpoint, {
     method: "POST",
@@ -66,7 +83,7 @@ async function postGenerateContent(
       contents: [
         {
           role: "user",
-          parts: [{ text: userPrompt }],
+          parts,
         },
       ],
       generationConfig: {
@@ -83,6 +100,8 @@ export async function callGeminiJson<T>({
   userPrompt,
   overrideApiKey,
   temperature = 0.4,
+  imageBase64,
+  imageMimeType,
 }: GeminiCallOptions): Promise<{
   data: T | null;
   mode: GeminiMode;
@@ -118,7 +137,9 @@ export async function callGeminiJson<T>({
         apiKey,
         systemInstruction,
         userPrompt,
-        temperature
+        temperature,
+        imageBase64,
+        imageMimeType
       );
 
       if (response.status === 404) {

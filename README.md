@@ -18,7 +18,8 @@ https://github.com/krishkumar1a/FilmoraX
 
 ### ✦ Gemini AI Cinema Concierge & Director's Cut Trivia (`/concierge`)
 
-- **Mood-to-Movie Curation:** Describe any mood, watch scenario, era, or runtime constraint and get tailored Gemini recommendations hydrated live with TMDB posters, ratings, and direct links
+- **Mood-to-Movie Curation:** Describe any mood or watch scenario and get tailored Gemini recommendations hydrated live with TMDB posters, ratings, and direct links, plus **Load More Recommendations**
+- **Scene & Poster Detective (Gemini Vision):** Upload any movie screenshot, poster photo, or ticket stub to identify the film, visual clues, cinematography notes, and link straight to its FilmoraX page
 - **Spoiler-Safe Film Analyst (`/movies/[id]`):** Per-film AI Verdict, Vibe DNA (Pacing, Emotional Tone, Visual Style, Complexity), FilmoraX community review consensus, and interactive Spoiler-Shield Q&A
 - **Director's Cut AI Trivia & Gemini Movie Quiz (`/quiz` & `/concierge`):** Generate custom 5-question spoiler-free movie guessing and trivia rounds on any director, genre, or era
 - **AI Cinema Persona Card (`/profile`):** Analyzes your Top 5 Favorites, Reviews, and Private Lists with Gemini to craft a shareable Cinephile Archetype card with director matches and blind-spot picks
@@ -174,6 +175,7 @@ FilmoraX uses Next.js API routes for backend functionality.
 | `/api/ai/concierge` | Gemini mood-to-movie curation + TMDB poster hydration |
 | `/api/ai/movie-insights` | Spoiler-safe film analysis & community review synthesis |
 | `/api/ai/persona` | Gemini Cinephile Archetype card from user favorites, lists & reviews |
+| `/api/ai/scene-detective` | Gemini Vision film identification from uploaded scene/poster images |
 | `/api/ai/trivia` | Dynamic theme-based AI cinema trivia generation |
 | `/api/movies` | Fetch popular movies from TMDB |
 | `/api/movies/[id]/reviews` | Read and manage movie reviews |
